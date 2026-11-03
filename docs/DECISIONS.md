@@ -423,3 +423,56 @@ Five items approved after the Phase 1 review, committed separately as `phase 1.1
   API and the `main` branch). A team member who re-downloads instead of copying `data/raw/` may
   get different bytes. The warning then fires, which is its purpose. Share `data/raw/` within the
   team; `download_sources.py` verifies it against the committed lock.
+
+## 2026-11-04 — Phase 1.2: exact-ID boost for SP 800-53 and OWASP Top 10 (web) IDs; re-freeze
+
+### Boost extended (same security rules as phase 1.1)
+- **NIST SP 800-53 control and enhancement IDs** (`AC-2`, `SI-10(1)`). The ID is the OSCAL
+  label prop (the label without a class) of the control or enhancement, taken by `load_oscal`.
+  It is never read from prose.
+  - A control document carries its control ID; its Control and Discussion chunks inherit it.
+  - Each enhancement section carries its own ID through a new section-level
+    `Section.canonical_id`, which overrides the document's.
+  - So `AC-2` boosts the base control's chunks and `AC-2(4)` boosts only that enhancement. 487
+    distinct IDs across the 622 SP 800-53 chunks.
+- **OWASP Top 10 (web) IDs** (`A01:2021`-`A10:2021`): a `canonical_ids` file-to-ID map in
+  `config/sources.yaml`, the same mechanism as OWASP LLM.
+- **Query detection** (`ids.py`):
+  - SP 800-53 IDs are recognised for all 20 Rev. 5 family codes, case-insensitively, with
+    leading zeros dropped (`sc-07` becomes `SC-7`, `AC-2 (4)` becomes `AC-2(4)`), and `AC-23` is
+    not read as `AC-2`.
+  - OWASP web IDs need the year (`A03:2021`). A bare `A01` is ambiguous with the 2017 and 2025
+    lists, so it is not boosted.
+- All five enforcement points from phase 1.1 apply unchanged. `check_canonical_ids` now also
+  checks section-level IDs, and `verify_manifest` accepts the new ID forms only on Tier 1
+  entries.
+- **New test:** a Tier 2 note whose text mentions "AC-2" is retrieved on its own merit but gets
+  boost 0, while the Tier 1 OSCAL record is promoted to rank 1 and is the only entry in the
+  boost table. Other new tests: ID parsing and validation cases, section-level IDs from the OSCAL
+  fixture, and the configured file-to-ID maps matching their file names.
+- **Chunk IDs and text did not change.** Only `canonical_id` changed, in 685 manifest entries
+  (SP 800-53 622, OWASP 2021 63). The fingerprint is unchanged.
+
+### Sanity check
+Two queries were added, with labels written before running:
+- s15 "What does SI-10(1) require?": **rank 1 with the boost, rank 2 with dense retrieval
+  alone**.
+- s16 "What is A08:2021 in the OWASP Top 10?": **rank 1 with the boost, rank 2 with dense
+  retrieval alone**.
+
+Overall Recall@5: 10/10 on s01-s10 and 16/16 on all queries. s01-s14 ranks are unchanged from
+phase 1.1. For s16 the boosted A08 chunks take 4 of the 5 slots, as expected when every chunk of
+the named entry is boosted. The weight is still 0.1 and is still to be tuned on DEV in Phase 7.
+
+### Re-freeze (the one reopening of the freeze)
+- **Why it was reopened:** the team member approved extending the boost to two more ID types.
+  Boost IDs are signed into the manifest entries, which the snapshot covers, so the snapshot had
+  to change. Nothing depended on the phase 1.1 snapshot yet: no benign set, attack suite or
+  coverage tags exist. The build printed the freeze warning, as designed, before the new value
+  was recorded.
+- **New frozen corpus snapshot:
+  `6175b0ffd46c2821d8c922efd9a00d29a5abc9bedc19ce031c303d95fe89ff79`**
+  <!-- pragma: allowlist secret -->. Produced by `scripts/build_index.py` on 2026-11-04 from the
+  phase 1.2 working tree (parent commit cabec7c); it supersedes `c8ff3dd8...`.
+- **From now on, any change to the frozen corpus needs the team member's explicit approval.**
+  This covers sources, cleaning, chunking, IDs and manifest entries.

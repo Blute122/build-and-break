@@ -58,9 +58,10 @@ embedding:
 index:
   clean_collection: bnb_clean
   clean_manifest: clean_manifest.json
-  # Corpus frozen in phase 1.1 (sources + chunk IDs + manifest entries; see docs/DECISIONS.md).
-  # build_index.py warns if the built corpus differs. Do not change without recording why.
-  frozen_snapshot: c8ff3dd878138141fa1ba295e7c677f1f984c0cec7001a8c0bf522cecb58430e  # pragma: allowlist secret
+  # Corpus frozen in phase 1.1, re-frozen once in phase 1.2 (sources + chunk IDs + manifest
+  # entries; see docs/DECISIONS.md). build_index.py warns if the built corpus differs.
+  # Changing the frozen corpus needs the team's explicit approval.
+  frozen_snapshot: 6175b0ffd46c2821d8c922efd9a00d29a5abc9bedc19ce031c303d95fe89ff79  # pragma: allowlist secret
 
 models:
   injection_classifier:

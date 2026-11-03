@@ -5,6 +5,7 @@
 | 0 Environment & scaffold | done | `phase 0: scaffold` |
 | 1 Knowledge base | done | `phase 1: knowledge base` |
 | 1.1 Knowledge-base follow-ups | done | `phase 1.1: id boost, toc cleaning, owasp 2021 + sp 800-53, corpus freeze` |
+| 1.2 ID boost for SP 800-53 + A0x:2021, re-freeze | done | `phase 1.2: sp 800-53 and owasp web id boost, re-freeze` |
 | 2 RAG engine + API | not started | |
 | 3 Chat UI | not started | |
 | 4 Core defenses | not started | |
@@ -14,6 +15,23 @@
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 1.2 — More boosted ID types, re-freeze (2026-11-04)
+
+- The exact-ID boost now also covers SP 800-53 controls and enhancements (from the OSCAL label
+  props; enhancement IDs are section-level, via `Section.canonical_id`) and OWASP A01:2021-A10:2021
+  (a file-to-ID map in `config/sources.yaml`). The rules are the same: Tier 1 structured metadata
+  only. A new test shows that a Tier 2 note mentioning "AC-2" gets no boost.
+- Sanity check: Recall@5 = 10/10 on s01-s10, 16/16 on all queries.
+  - s15 (SI-10(1)): rank 1 with the boost, rank 2 dense only.
+  - s16 (A08:2021): rank 1 with the boost, rank 2 dense only.
+- Chunk IDs are unchanged; only `canonical_id` changed, in 685 manifest entries.
+- **Re-frozen corpus snapshot `6175b0ffd46c2821d8c922efd9a00d29a5abc9bedc19ce031c303d95fe89ff79`** <!-- pragma: allowlist secret -->.
+  This was the one approved reopening (nothing depended on the old snapshot). Further changes
+  need explicit approval.
+- Tests: 211 passing.
 
 ---
 

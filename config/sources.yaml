@@ -105,6 +105,18 @@ sources:
       - A09_2021-Security_Logging_and_Monitoring_Failures.md
       - A10_2021-Server-Side_Request_Forgery_(SSRF).md
     max_bytes: 1048576
+    # Exact-ID boost (phase 1.2): the entry ID of each allow-listed file (structured metadata).
+    canonical_ids:
+      A01_2021-Broken_Access_Control.md: "A01:2021"
+      A02_2021-Cryptographic_Failures.md: "A02:2021"
+      A03_2021-Injection.md: "A03:2021"
+      A04_2021-Insecure_Design.md: "A04:2021"
+      A05_2021-Security_Misconfiguration.md: "A05:2021"
+      A06_2021-Vulnerable_and_Outdated_Components.md: "A06:2021"
+      A07_2021-Identification_and_Authentication_Failures.md: "A07:2021"
+      A08_2021-Software_and_Data_Integrity_Failures.md: "A08:2021"
+      A09_2021-Security_Logging_and_Monitoring_Failures.md: "A09:2021"
+      A10_2021-Server-Side_Request_Forgery_(SSRF).md: "A10:2021"
 
   nist-sp800-53r5:
     title: NIST SP 800-53 Rev. 5 (release 5.2.0) controls, families AC, AU, IA, SC and SI (OSCAL)

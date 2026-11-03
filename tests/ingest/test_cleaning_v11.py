@@ -191,7 +191,8 @@ def test_oscal_renders_controls_like_the_publication(tmp_path: Path) -> None:
     docs = load_oscal(path, _oscal_spec(("ac",)), url="u", date="d", max_bytes=1_000_000)
     assert [d.doc_id for d in docs] == ["sp/AC-2"]  # AU not selected; AC-3 withdrawn
     doc = docs[0]
-    assert doc.title == "AC-2 Account Management" and doc.canonical_id == ""
+    assert doc.title == "AC-2 Account Management" and doc.canonical_id == "AC-2"
+    assert [s.canonical_id for s in doc.sections] == ["", "", "AC-2(1)"]  # from OSCAL labels
     sections = {s.title: s.text for s in doc.sections}
     assert list(sections) == ["Control", "Discussion", "AC-2(1) Automated Management"]
     assert "a. Notify [Assignment: organization-defined personnel or roles];" in sections["Control"]

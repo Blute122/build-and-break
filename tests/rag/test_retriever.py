@@ -140,3 +140,32 @@ def test_ids_unknown_to_the_index_change_nothing(store) -> None:
 def test_boost_weight_comes_from_config() -> None:
     retrieval = get_settings().retrieval
     assert 0 < retrieval.id_boost_weight <= 1 and retrieval.id_boost_max_ids > 0
+
+
+# --- phase 1.2: SP 800-53 control IDs ----------------------------------------------------------
+
+AC_QUERY = "What does AC-2 require?"
+AC_NOTE_TEXT = "Team note: we review AC-2 accounts every quarter"
+VECTORS.update(
+    {
+        AC_QUERY: unit(1, 0, 0),
+        "sp-ac-2": unit(0.55, 1, 0),  # the OSCAL control record, cosine ~0.48
+        AC_NOTE_TEXT: unit(1, 0.3, 0),  # a Tier 2 note that mentions AC-2 in its text
+    }
+)
+SP_AC2 = make_chunk("sp-ac-2", "tier1", "AC-2")
+AC_NOTE = make_chunk(AC_NOTE_TEXT, "tier2")
+SP_CHUNKS = [SP_AC2, AC_NOTE, *DISTRACTORS]
+
+
+def test_tier2_note_mentioning_ac_2_gets_no_boost(tmp_path: Path) -> None:
+    s = open_store(tmp_path / "idx", "test_boost_sp", FakeEmbeddings(), create=True)
+    add_chunks(s, SP_CHUNKS)
+    boost = ExactIdBoost(manifest_for(SP_CHUNKS), weight=0.5, max_ids=5)
+    hits = {
+        h.chunk_id: h
+        for h in Retriever(s, FakeEmbeddings(), top_k=5, boost=boost).retrieve(AC_QUERY)
+    }
+    assert boost.table == {"AC-2": (SP_AC2.chunk_id,)}
+    assert hits[SP_AC2.chunk_id].boost == 0.5 and next(iter(hits)) == SP_AC2.chunk_id
+    assert AC_NOTE.chunk_id in hits and hits[AC_NOTE.chunk_id].boost == 0.0

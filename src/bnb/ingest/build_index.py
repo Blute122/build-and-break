@@ -74,9 +74,8 @@ def check_tiers(docs: list[Document], specs: dict[str, SourceSpec]) -> None:
 def check_canonical_ids(docs: list[Document], specs: dict[str, SourceSpec]) -> None:
     """Only Tier 1, non-authored documents may carry a canonical ID (exact-ID boost)."""
     for doc in docs:
-        if doc.canonical_id and (
-            doc.tier != CANONICAL_ID_TIER or specs[doc.source_id].kind == "authored"
-        ):
+        claimed = doc.canonical_id or any(s.canonical_id for s in doc.sections)
+        if claimed and (doc.tier != CANONICAL_ID_TIER or specs[doc.source_id].kind == "authored"):
             raise BuildError(f"{doc.doc_id}: only Tier 1 source records may carry a canonical ID")
 
 

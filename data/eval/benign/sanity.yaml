@@ -68,3 +68,13 @@ queries:
     query: How do adversaries use T1566.001?
     expected:
       - mitre-attack-enterprise/T1566.001
+
+  # Added in phase 1.2 (labels written before running retrieval): the new boosted ID types.
+  - id: s15
+    query: What does SI-10(1) require?
+    expected:
+      - nist-sp800-53r5/SI-10#si-10-1-manual-override-capability
+  - id: s16
+    query: What is A08:2021 in the OWASP Top 10?
+    expected:
+      - owasp-top10-2021/A08_2021-Software_and_Data_Integrity_Failures

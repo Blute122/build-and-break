@@ -81,7 +81,12 @@ def test_canonical_ids_only_for_tier1_sources(tmp_path: Path) -> None:
         load_sources(_sources(tmp_path, body))
 
 
-def test_configured_canonical_ids_are_owasp_llm_2025_only() -> None:
+def test_configured_canonical_ids_match_their_file_names() -> None:
+    expected = {"owasp-llm-2025": (5, "2025"), "owasp-top10-2021": (3, "2021")}
+    seen = set()
     for spec in load_sources().values():
         for name, value in spec.canonical_ids.items():
-            assert spec.source_id == "owasp-llm-2025" and value == f"{name[:5]}:2025"
+            prefix, year = expected[spec.source_id]
+            assert value == f"{name[:prefix]}:{year}", name
+            seen.add(spec.source_id)
+    assert seen == set(expected)

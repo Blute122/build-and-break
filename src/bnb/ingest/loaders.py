@@ -29,6 +29,9 @@ class LoaderError(Exception):
 class Section:
     title: str
     text: str
+    # A section-level canonical ID (an SP 800-53 enhancement such as "AC-2(1)") that overrides
+    # the document's; same rule: structured Tier 1 metadata only (ids.py).
+    canonical_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -513,7 +516,10 @@ def load_oscal(
                     continue
                 e_statement, e_discussion = _oscal_parts(enh, params)
                 text = e_statement + (f"\n\nDiscussion: {e_discussion}" if e_discussion else "")
-                sections.append(Section(f"{_oscal_label(enh)} {enh['title']}", text))
+                e_label = _oscal_label(enh)
+                sections.append(
+                    Section(f"{e_label} {enh['title']}", text, canonical_id=ids.validate(e_label))
+                )
             docs.append(
                 Document(
                     f"{spec.source_id}/{label}",
@@ -523,6 +529,7 @@ def load_oscal(
                     url,
                     date,
                     tuple(s for s in sections if s.text),
+                    canonical_id=ids.validate(label),  # OSCAL control label prop
                 )
             )
     return docs

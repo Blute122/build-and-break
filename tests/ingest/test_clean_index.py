@@ -110,7 +110,15 @@ def test_chunk_ids_are_reproducible_from_the_sources(embedder, manifest) -> None
     assert ids and ids <= set(manifest["entries"])
 
 
-STRUCTURED_ID_SOURCES = {"nvd-cves", "cwe-top25-2025", "mitre-attack-enterprise", "owasp-llm-2025"}
+STRUCTURED_ID_SOURCES = {
+    "nvd-cves",
+    "cwe-top25-2025",
+    "mitre-attack-enterprise",
+    "owasp-llm-2025",
+    "owasp-top10-2021",
+    "nist-sp800-53r5",
+}
+EVERY_CHUNK_HAS_ID = {"nvd-cves", "owasp-llm-2025", "owasp-top10-2021", "nist-sp800-53r5"}
 
 
 def test_canonical_ids_only_on_tier1_structured_sources(manifest) -> None:
@@ -118,8 +126,8 @@ def test_canonical_ids_only_on_tier1_structured_sources(manifest) -> None:
         if entry["canonical_id"]:
             assert entry["tier"] == "tier1", chunk_id
             assert entry["source"] in STRUCTURED_ID_SOURCES, chunk_id
-        elif entry["source"] in {"nvd-cves", "owasp-llm-2025"}:
-            pytest.fail(f"{chunk_id}: every NVD and OWASP LLM chunk should carry its ID")
+        elif entry["source"] in EVERY_CHUNK_HAS_ID:
+            pytest.fail(f"{chunk_id}: every chunk of {entry['source']} should carry its ID")
 
 
 def test_index_metadata_agrees_with_manifest_canonical_ids(store, manifest) -> None:
