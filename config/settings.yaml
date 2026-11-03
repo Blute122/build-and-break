@@ -48,6 +48,12 @@ embedding:
   normalize: true
   device: cpu
   batch_size: 32
+  # bge v1.5 recommends this prefix for short retrieval queries (not for passages).
+  query_instruction: "Represent this sentence for searching relevant passages: "
+
+index:
+  clean_collection: bnb_clean
+  clean_manifest: clean_manifest.json
 
 models:
   injection_classifier:
@@ -88,5 +94,7 @@ eval:
   max_false_block_rate_dev: 0.05
 
 ingest:
-  max_file_bytes: 52428800   # 50 MiB
+  max_file_bytes: 52428800   # 50 MiB; config/sources.yaml can set a per-source cap
   max_pdf_pages: 600
+  # Sections that are only link lists; dropped by the cleaner.
+  drop_sections: [Reference Links, Related Frameworks and Taxonomies]

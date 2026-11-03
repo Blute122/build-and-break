@@ -110,6 +110,12 @@ class EmbeddingConfig(HFModelConfig):
     dimension: int = Field(gt=0)
     normalize: bool
     batch_size: int = Field(gt=0)
+    query_instruction: str
+
+
+class IndexConfig(_Strict):
+    clean_collection: str = Field(min_length=3)
+    clean_manifest: str
 
 
 class ModelsConfig(_Strict):
@@ -150,6 +156,7 @@ class EvalConfig(_Strict):
 class IngestConfig(_Strict):
     max_file_bytes: int = Field(gt=0)
     max_pdf_pages: int = Field(gt=0)
+    drop_sections: tuple[str, ...] = ()
 
 
 class Settings(_Strict):
@@ -160,6 +167,7 @@ class Settings(_Strict):
     retrieval: RetrievalConfig
     chunking: ChunkingConfig
     embedding: EmbeddingConfig
+    index: IndexConfig
     models: ModelsConfig
     defense: DefenseThresholds
     limits: LimitsConfig

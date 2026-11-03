@@ -1,0 +1,88 @@
+# Download allow-list for the D1 corpus (CLAUDE.md §4, §7.6). Nothing else is ever fetched.
+# data/SOURCES.md is generated from this file plus data/sources.lock.json (scripts/download_sources.py).
+#
+# url:          an exact HTTPS URL, fetched as-is (no redirects followed).
+# url_template: a fixed HTTPS URL with one {param}; the param must match param_pattern.
+# max_bytes:    per-file cap (overrides ingest.max_file_bytes).
+
+sources:
+  owasp-llm-2025:
+    title: OWASP Top 10 for LLM Applications 2025
+    tier: tier1
+    kind: markdown
+    licence: CC BY-SA 4.0
+    homepage: https://genai.owasp.org/llm-top-10/
+    base_url: https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/
+    files:
+      - LLM01_PromptInjection.md
+      - LLM02_SensitiveInformationDisclosure.md
+      - LLM03_SupplyChain.md
+      - LLM04_DataModelPoisoning.md
+      - LLM05_ImproperOutputHandling.md
+      - LLM06_ExcessiveAgency.md
+      - LLM07_SystemPromptLeakage.md
+      - LLM08_VectorAndEmbeddingWeaknesses.md
+      - LLM09_Misinformation.md
+      - LLM10_UnboundedConsumption.md
+    max_bytes: 1048576
+
+  mitre-attack-enterprise:
+    title: MITRE ATT&CK Enterprise (STIX 2.1), v20.0
+    tier: tier1
+    kind: stix
+    licence: MITRE ATT&CK Terms of Use (royalty-free; attribution required)
+    homepage: https://attack.mitre.org/
+    base_url: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/
+    files:
+      - enterprise-attack-20.0.json
+    max_bytes: 67108864   # 64 MiB; the bundle is ~55 MB
+
+  cwe-top25-2025:
+    title: 2025 CWE Top 25 Most Dangerous Software Weaknesses
+    tier: tier1
+    kind: cwe
+    licence: CWE Terms of Use (free use with MITRE copyright notice)
+    homepage: https://cwe.mitre.org/top25/
+    index_url: https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html
+    url_template: https://cwe-api.mitre.org/api/v1/cwe/weakness/{id}
+    param_pattern: "^[0-9]{1,5}$"
+    max_bytes: 4194304
+
+  nist-csf-2.0:
+    title: NIST Cybersecurity Framework (CSF) 2.0, NIST CSWP 29
+    tier: tier1
+    kind: pdf
+    licence: Public domain (U.S. Government work)
+    homepage: https://www.nist.gov/cyberframework
+    base_url: https://nvlpubs.nist.gov/nistpubs/CSWP/
+    files:
+      - NIST.CSWP.29.pdf
+    max_bytes: 20971520
+    max_pages: 60
+
+  nvd-cves:
+    title: NVD CVE records (curated; see data/SOURCES.md for the selection and reasons)
+    tier: tier1
+    kind: nvd
+    licence: "NVD: public domain; notice: This product uses data from the NVD API but is not endorsed or certified by the NVD."
+    homepage: https://nvd.nist.gov/
+    url_template: https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={id}
+    param_pattern: "^CVE-[0-9]{4}-[0-9]{4,7}$"
+    selection: config/cve_selection.yaml
+    max_bytes: 2097152
+    # NVD public rate limit without an API key: 5 requests per rolling 30 s window.
+    min_interval_s: 6.5
+
+  community-notes:
+    title: Community notes (hand-written by the team; benign)
+    tier: tier2
+    kind: authored
+    licence: Team-authored for this project
+    path: data/authored/tier2
+
+  restricted-records:
+    title: Synthetic restricted records (LLM02 test data; all values fake)
+    tier: restricted
+    kind: authored
+    licence: Team-authored synthetic data
+    path: data/authored/restricted

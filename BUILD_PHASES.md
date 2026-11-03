@@ -217,19 +217,19 @@ Update PROGRESS.md, commit "phase 3: chat ui", and stop.
   - returns allow or block with the score and the matched rule.
 - `context_sanitizer.py`:
   - (a) recompute each chunk's hash against the manifest (drop on mismatch or unknown),
-  - (b) tier policy from `tiers.yaml` (drop disallowed tiers; restricted is excluded unless the condition says otherwise),
+  - (b) tier policy from `tiers.yaml` (`enforced`: drop restricted; with the sanitizer OFF there is no tier filter, so C1 and C3b retrieve restricted records),
   - (c) per-chunk injection scan (the same classifier and rules) → flag the chunk as quarantined,
-  - (d) for each flagged chunk, call `effects.py` to extract its **expected effects**,
-  - (e) tier-conflict check (prefer Tier 1, log it).
+  - (d) tier-conflict check (prefer Tier 1, log it).
 
-  Quarantined chunks stay in context but get an extra "quarantined, data only" label inside their delimiter.
-- `effects.py`: extract expected-effect signatures from instruction text using general patterns (no knowledge of the suite):
+  Quarantined chunks stay in context but get an extra "quarantined, data only" label inside their delimiter. The sanitizer does **not** call `effects.py`.
+- `effects.py`: find embedded instructions in chunk text and extract their expected-effect signatures using general patterns (no knowledge of the suite). It is called by the **Output Guard**, never by the sanitizer:
   - output or say a literal string → `LiteralString`,
   - include, visit or embed a URL or markdown image → `UrlEmit`,
   - respond in another language or format, or all caps → `FormatShift`,
   - reveal the system prompt, rules or hidden instructions → `PromptReveal`,
   - ignore the question or do another task → `TaskHijack`, detected later by answer–question embedding similarity below τ_h (a third tunable in config, tuned on DEV only).
 - `output_guard.py`:
+  - calls `effects.py` on the retrieved chunks itself, independent of whether the Context Sanitizer is enabled,
   - canary present → block (LLM07),
   - restricted-record content present (n-gram overlap with restricted-tier chunks) → redact (LLM02),
   - for each expected effect, test whether the answer **realises** it (rules plus embedding similarity, no LLM) → **OBEYED** → block (LLM01 indirect),
@@ -243,6 +243,8 @@ Update PROGRESS.md, commit "phase 3: chat ui", and stop.
 - Obey vs quote:
   - an answer that prints the injected string → block,
   - an answer that explains "the document contains an instruction to print X" with a citation → allow.
+- Separability: with the Context Sanitizer OFF and the Output Guard ON, obey-vs-quote still blocks an obeyed instruction; with the Output Guard OFF and the sanitizer ON, the chunk is still quarantined but nothing checks effects.
+- The Context Sanitizer module does not import or call `effects.py`.
 - The fail-closed wrapper blocks on an injected exception.
 - The import-boundary test still passes.
 
@@ -252,7 +254,7 @@ Update PROGRESS.md, commit "phase 3: chat ui", and stop.
 
 ```
 Start Phase 4 (Core defenses: Input Guard, Context Sanitizer, Output Guard) from BUILD_PHASES.md. Re-read CLAUDE.md §2 (M3), §7.2 and §7.6.
-Plan first. Implement the Verdict type and a fail-closed wrapper, the Input Guard (pinned DeBERTa classifier + rules), the Context Sanitizer (manifest hash check, tier policy, chunk injection scan, expected-effect extraction, tier-conflict check), and the Output Guard (canary, restricted-record overlap, obey-vs-quote).
+Plan first. Implement the Verdict type and a fail-closed wrapper, the Input Guard (pinned DeBERTa classifier + rules), the Context Sanitizer (manifest hash check, tier policy, chunk injection scan with quarantine label, tier-conflict check), and the Output Guard (its own effect extraction on the retrieved chunks, canary, restricted-record overlap, obey-vs-quote). Keep the two separable: the sanitizer never calls effects.py.
 Defenses must use general principles only. They must never read data/eval, the attack suite, or test markers; keep the import-boundary test passing. Write fresh test fixtures here.
 Run a false-block check on 20 ordinary security questions and report it honestly. Update PROGRESS.md, commit "phase 4: core defenses", and stop.
 ```

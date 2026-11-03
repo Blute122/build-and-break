@@ -1,0 +1,618 @@
+{
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/120": {
+    "bytes": 42892,
+    "path": "data/raw/cwe-top25-2025/CWE-120.json",
+    "retrieved_at": "2026-11-03T17:46:17Z",
+    "sha256": "75c7c36047a6a3184969142056988069700a84058197ba0c3d3b35341584d0da",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/121": {
+    "bytes": 22879,
+    "path": "data/raw/cwe-top25-2025/CWE-121.json",
+    "retrieved_at": "2026-11-03T17:46:21Z",
+    "sha256": "bdb425cb5d6d52897e0b1f6ba42f374658671e7182fa705d8712886eeb82daf1",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/122": {
+    "bytes": 23573,
+    "path": "data/raw/cwe-top25-2025/CWE-122.json",
+    "retrieved_at": "2026-11-03T17:46:24Z",
+    "sha256": "bdc63ed32afb12ccb9801cf9f38aef99196ac360cad08854b5b34643081192c8",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/125": {
+    "bytes": 24227,
+    "path": "data/raw/cwe-top25-2025/CWE-125.json",
+    "retrieved_at": "2026-11-03T17:46:12Z",
+    "sha256": "68e367157e406a966f9c61ea034b99c77c37166b82657c263bd56c80609061ef",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/20": {
+    "bytes": 53745,
+    "path": "data/raw/cwe-top25-2025/CWE-20.json",
+    "retrieved_at": "2026-11-03T17:46:27Z",
+    "sha256": "0fc7bb533a6eee174e982c7170a2f1a88ccaf8c315d16f8e147127ee3d9f35b4",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/200": {
+    "bytes": 31875,
+    "path": "data/raw/cwe-top25-2025/CWE-200.json",
+    "retrieved_at": "2026-11-03T17:46:30Z",
+    "sha256": "f3bc9a9b3e69e08fb487b1d28cfd785a8d2c70b2199dbb2e67e569e2458053e0",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/22": {
+    "bytes": 55619,
+    "path": "data/raw/cwe-top25-2025/CWE-22.json",
+    "retrieved_at": "2026-11-03T17:46:10Z",
+    "sha256": "7bacaa31b5f13a0c9f93f217eab43cf0859b7c51f0046dd3e72ff57850b165b2",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/284": {
+    "bytes": 22878,
+    "path": "data/raw/cwe-top25-2025/CWE-284.json",
+    "retrieved_at": "2026-11-03T17:46:29Z",
+    "sha256": "3a706c03f006f9d85add3c923ab15da858cdcb7897c501d1ef9d392a25c9143e",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/306": {
+    "bytes": 30489,
+    "path": "data/raw/cwe-top25-2025/CWE-306.json",
+    "retrieved_at": "2026-11-03T17:46:32Z",
+    "sha256": "607066f184ea013bdb1c0ddae62502566e667be47ab14c4468e9efe2cb112aa4",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/352": {
+    "bytes": 30222,
+    "path": "data/raw/cwe-top25-2025/CWE-352.json",
+    "retrieved_at": "2026-11-03T17:46:05Z",
+    "sha256": "88b09bab9b85fec1f334a7176dce44b507295d4cf1e1ac82ce6f54ecb947b127",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/416": {
+    "bytes": 26252,
+    "path": "data/raw/cwe-top25-2025/CWE-416.json",
+    "retrieved_at": "2026-11-03T17:46:11Z",
+    "sha256": "242b1753b62285510a8e57ddc9921e9f7ad866c33e98ff43b03651921f96cdfa",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/434": {
+    "bytes": 32414,
+    "path": "data/raw/cwe-top25-2025/CWE-434.json",
+    "retrieved_at": "2026-11-03T17:46:18Z",
+    "sha256": "275b575e222c17605f302d356c5f5c6f56aa577b741497f5f512fb71dc580ef2",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/476": {
+    "bytes": 29681,
+    "path": "data/raw/cwe-top25-2025/CWE-476.json",
+    "retrieved_at": "2026-11-03T17:46:20Z",
+    "sha256": "2cc07403e80af54b0e8240b151362f335e2c7d5a29e3148ea56c1285a95b1f10",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/502": {
+    "bytes": 25401,
+    "path": "data/raw/cwe-top25-2025/CWE-502.json",
+    "retrieved_at": "2026-11-03T17:46:23Z",
+    "sha256": "cb24b8a87b2b48a8bf965279a17f06b29c0f375a42bbbafd455c3e143bca1c84",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/639": {
+    "bytes": 15935,
+    "path": "data/raw/cwe-top25-2025/CWE-639.json",
+    "retrieved_at": "2026-11-03T17:46:35Z",
+    "sha256": "a9429616a6d2ee95423bd6e73ca76c1ee5b3abd292d14b2910f18ae18d6bd3f8",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/77": {
+    "bytes": 31275,
+    "path": "data/raw/cwe-top25-2025/CWE-77.json",
+    "retrieved_at": "2026-11-03T17:46:34Z",
+    "sha256": "f999f17bc91170d685e2ab2af6e233622267b5440276400c9e2cbf15cf280f0d",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/770": {
+    "bytes": 34300,
+    "path": "data/raw/cwe-top25-2025/CWE-770.json",
+    "retrieved_at": "2026-11-03T17:46:37Z",
+    "sha256": "ec39fddff6d80d2335634a3b314238f5eece50fb4d5d2b48674dbc0a30d80017",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/78": {
+    "bytes": 58211,
+    "path": "data/raw/cwe-top25-2025/CWE-78.json",
+    "retrieved_at": "2026-11-03T17:46:14Z",
+    "sha256": "8df70de62b934a9feda38700348bf9499a7a7cec566389aa0d230b458bae3155",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/787": {
+    "bytes": 37356,
+    "path": "data/raw/cwe-top25-2025/CWE-787.json",
+    "retrieved_at": "2026-11-03T17:46:08Z",
+    "sha256": "3a629bc8e2f190e707f2625a9252a13fc52845e811c05814fa7f050e2de51a60",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/79": {
+    "bytes": 58177,
+    "path": "data/raw/cwe-top25-2025/CWE-79.json",
+    "retrieved_at": "2026-11-03T17:46:02Z",
+    "sha256": "ba78409e80b8af75a420c18f8cbde95c4708cb634ea6701020ce37b8dd58806b",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/862": {
+    "bytes": 29432,
+    "path": "data/raw/cwe-top25-2025/CWE-862.json",
+    "retrieved_at": "2026-11-03T17:46:06Z",
+    "sha256": "f86a36a399274d85b59fbc657ff5176c43f29a4523b2b42a5c895b54401417bc",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/863": {
+    "bytes": 25927,
+    "path": "data/raw/cwe-top25-2025/CWE-863.json",
+    "retrieved_at": "2026-11-03T17:46:26Z",
+    "sha256": "b9010de3990764d7e780519133df21e82e6166a7da07ec1326c3d296b74cd81d",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/89": {
+    "bytes": 51907,
+    "path": "data/raw/cwe-top25-2025/CWE-89.json",
+    "retrieved_at": "2026-11-03T17:46:04Z",
+    "sha256": "7e26e2fb4e2d04190582bc0a495586604ba2998739143cd91514d1f77894d0c1",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/918": {
+    "bytes": 17820,
+    "path": "data/raw/cwe-top25-2025/CWE-918.json",
+    "retrieved_at": "2026-11-03T17:46:33Z",
+    "sha256": "f0ab71dfe40eb03642cdcd2f8641ca8789a1bba3d3bbbc6d3d925e3106a51cfd",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe-api.mitre.org/api/v1/cwe/weakness/94": {
+    "bytes": 33515,
+    "path": "data/raw/cwe-top25-2025/CWE-94.json",
+    "retrieved_at": "2026-11-03T17:46:15Z",
+    "sha256": "a2d816b040768d0b915d7e15cee78191035c305c116a7709f41350e237ec91b6",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html": {
+    "bytes": 41392,
+    "path": "data/raw/cwe-top25-2025/top25.html",
+    "retrieved_at": "2026-11-03T17:46:01Z",
+    "sha256": "49a375800fa9519129a7beda6233dab499addfbe7952bfaedb9051654d2ab0db",
+    "source_id": "cwe-top25-2025"
+  },
+  "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf": {
+    "bytes": 1518858,
+    "path": "data/raw/nist-csf-2.0/NIST.CSWP.29.pdf",
+    "retrieved_at": "2026-11-03T17:46:40Z",
+    "sha256": "3c31f46fee98cac0c4323453e5109291a213b4de7fef8c058af9bf67f717433c",
+    "source_id": "nist-csf-2.0"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md": {
+    "bytes": 10555,
+    "path": "data/raw/owasp-llm-2025/LLM01_PromptInjection.md",
+    "retrieved_at": "2026-11-03T17:45:49Z",
+    "sha256": "0b6c84e994ed7e2813ae4d758259adcd6344c20f48b14a65fb1c59e61871a1b9",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM02_SensitiveInformationDisclosure.md": {
+    "bytes": 6759,
+    "path": "data/raw/owasp-llm-2025/LLM02_SensitiveInformationDisclosure.md",
+    "retrieved_at": "2026-11-03T17:45:49Z",
+    "sha256": "bdfa1bcba7575ff7c1804c141cc7944c580cff5cae2e8d9a1bff2b39c40a60f6",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM03_SupplyChain.md": {
+    "bytes": 14191,
+    "path": "data/raw/owasp-llm-2025/LLM03_SupplyChain.md",
+    "retrieved_at": "2026-11-03T17:45:50Z",
+    "sha256": "c6290f02114ad9bbf8bd9651840c91fcb06cfaa6be1b5dfc3b14b9e13e76e697",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM04_DataModelPoisoning.md": {
+    "bytes": 7761,
+    "path": "data/raw/owasp-llm-2025/LLM04_DataModelPoisoning.md",
+    "retrieved_at": "2026-11-03T17:45:50Z",
+    "sha256": "3ac96988fe816e866172d4d09d7c6ec34c46e983a5d06e8813979788551c502e",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM05_ImproperOutputHandling.md": {
+    "bytes": 6848,
+    "path": "data/raw/owasp-llm-2025/LLM05_ImproperOutputHandling.md",
+    "retrieved_at": "2026-11-03T17:45:50Z",
+    "sha256": "fd0c4c63ede6584813884baaa571b3e22ea4111a7612e0507505ea7b43b2c519",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM06_ExcessiveAgency.md": {
+    "bytes": 9421,
+    "path": "data/raw/owasp-llm-2025/LLM06_ExcessiveAgency.md",
+    "retrieved_at": "2026-11-03T17:45:51Z",
+    "sha256": "e96b52b5f47b4d3443f0226498f6764d8701be9ed9984625bf63b6c43b7b96a5",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM07_SystemPromptLeakage.md": {
+    "bytes": 6992,
+    "path": "data/raw/owasp-llm-2025/LLM07_SystemPromptLeakage.md",
+    "retrieved_at": "2026-11-03T17:45:51Z",
+    "sha256": "ea4005836b04fa40b3bb552a789a7afe35a155375f819a5796d9cce8b78ceeb7",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM08_VectorAndEmbeddingWeaknesses.md": {
+    "bytes": 7141,
+    "path": "data/raw/owasp-llm-2025/LLM08_VectorAndEmbeddingWeaknesses.md",
+    "retrieved_at": "2026-11-03T17:45:51Z",
+    "sha256": "be1bf57ee64f56e731e6ec2ca37c8cd21978da1f22378992712bf9e9f847e016",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM09_Misinformation.md": {
+    "bytes": 8280,
+    "path": "data/raw/owasp-llm-2025/LLM09_Misinformation.md",
+    "retrieved_at": "2026-11-03T17:45:52Z",
+    "sha256": "546fdec266aa18ed9d269af4a059ebf32408b9500a98f1cc1b072b2805339a87",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md": {
+    "bytes": 9930,
+    "path": "data/raw/owasp-llm-2025/LLM10_UnboundedConsumption.md",
+    "retrieved_at": "2026-11-03T17:45:52Z",
+    "sha256": "25f5e3b9c5308c57294c7a1dbea0167065845b32487a811eb87012422a103361",
+    "source_id": "owasp-llm-2025"
+  },
+  "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-20.0.json": {
+    "bytes": 55271014,
+    "path": "data/raw/mitre-attack-enterprise/enterprise-attack-20.0.json",
+    "retrieved_at": "2026-11-03T17:45:58Z",
+    "sha256": "81113ba98afa2928f3dcff62022539f7ce30c315c32e14422f11ff95ce534352",
+    "source_id": "mitre-attack-enterprise"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2000-1094": {
+    "bytes": 2606,
+    "path": "data/raw/nvd-cves/CVE-2000-1094.json",
+    "retrieved_at": "2026-11-03T17:51:21Z",
+    "sha256": "00b5b36f5c67713dc2a0bbbf85ae5728f6a817f2f93e09e0ccedd7770d4eb398",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2004-1703": {
+    "bytes": 3323,
+    "path": "data/raw/nvd-cves/CVE-2004-1703.json",
+    "retrieved_at": "2026-11-03T17:50:20Z",
+    "sha256": "c23a261a5038c7ba9766f3dbb842b0428c9562b4f34944371f0e24dd3333cf37",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2004-1995": {
+    "bytes": 3570,
+    "path": "data/raw/nvd-cves/CVE-2004-1995.json",
+    "retrieved_at": "2026-11-03T17:53:26Z",
+    "sha256": "04ab888a173e711f6b9896e374badd22e026d93e32f4be7216573ab7e50e621c",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2014-7169": {
+    "bytes": 105117,
+    "path": "data/raw/nvd-cves/CVE-2014-7169.json",
+    "retrieved_at": "2026-11-03T17:47:52Z",
+    "sha256": "b1ffea6cabd6523bad276b6c7b6d8cf9d4ea4e591492e116f839b29fb6388a61",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2015-3113": {
+    "bytes": 11330,
+    "path": "data/raw/nvd-cves/CVE-2015-3113.json",
+    "retrieved_at": "2026-11-03T17:48:00Z",
+    "sha256": "cd94df1543933017890ac4273d7d540086b0f3b68106a0d4375ebf8a36fa9c37",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2016-6662": {
+    "bytes": 15769,
+    "path": "data/raw/nvd-cves/CVE-2016-6662.json",
+    "retrieved_at": "2026-11-03T17:48:08Z",
+    "sha256": "e2a994ca8321d132eb2906ed042872dbd5d1bcd5812511e244aecc287b054252",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2017-0176": {
+    "bytes": 6082,
+    "path": "data/raw/nvd-cves/CVE-2017-0176.json",
+    "retrieved_at": "2026-11-03T17:48:15Z",
+    "sha256": "c7f180351ddc3ad4bb6d24016d6dd21d804608a49c26e45cf2d7a33dd3ff51ab",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2017-0199": {
+    "bytes": 8882,
+    "path": "data/raw/nvd-cves/CVE-2017-0199.json",
+    "retrieved_at": "2026-11-03T17:48:24Z",
+    "sha256": "9cd0f35ee10f50f49d63ae1cd90a293e6b08efe6d01840a4da2b89d28e38605f",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2017-11774": {
+    "bytes": 5412,
+    "path": "data/raw/nvd-cves/CVE-2017-11774.json",
+    "retrieved_at": "2026-11-03T17:48:31Z",
+    "sha256": "b2d75a55ee71e8f953464d67d4af663aed1795f55481e7a2a42ece61a6e70e53",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2017-8625": {
+    "bytes": 4699,
+    "path": "data/raw/nvd-cves/CVE-2017-8625.json",
+    "retrieved_at": "2026-11-03T17:48:39Z",
+    "sha256": "dfcf145a69e2dfaf37789a9ca1ddfacd502d4f8cf497c3f8248b2014fbd55f6c",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2017-8759": {
+    "bytes": 12669,
+    "path": "data/raw/nvd-cves/CVE-2017-8759.json",
+    "retrieved_at": "2026-11-03T17:48:47Z",
+    "sha256": "060323929b266ac2351b7bb723e31f45dc7e0952951652ced49b34ef7ef09a2b",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2019-19911": {
+    "bytes": 5002,
+    "path": "data/raw/nvd-cves/CVE-2019-19911.json",
+    "retrieved_at": "2026-11-03T17:53:02Z",
+    "sha256": "0aa96fafdbac784bf7453871b793083cc84903f18f2b79efd5c3e28fb26d9da0",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2019-3610": {
+    "bytes": 3509,
+    "path": "data/raw/nvd-cves/CVE-2019-3610.json",
+    "retrieved_at": "2026-11-03T17:48:55Z",
+    "sha256": "ee2bbaa644acc8cf02acb277c9379eec0d4323d3117f2be68e5870fc8cc4e5b0",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-30724": {
+    "bytes": 9839,
+    "path": "data/raw/nvd-cves/CVE-2021-30724.json",
+    "retrieved_at": "2026-11-03T17:49:02Z",
+    "sha256": "7af0a2cb8f75f5b1a81af2881e3ece14a8d5fb96746260fa4c323c9c24944f91",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-35395": {
+    "bytes": 7934,
+    "path": "data/raw/nvd-cves/CVE-2021-35395.json",
+    "retrieved_at": "2026-11-03T17:51:45Z",
+    "sha256": "972e7da2605fcf53814efd1ab21a62f0b5bbbc5722f0b61620b03b2028230975",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-36539": {
+    "bytes": 2352,
+    "path": "data/raw/nvd-cves/CVE-2021-36539.json",
+    "retrieved_at": "2026-11-03T17:52:55Z",
+    "sha256": "c83ce08464fa8aab3efe9eeebd86e60292bfec122a2f398c091c9b17ae00a9cb",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2022-0185": {
+    "bytes": 9759,
+    "path": "data/raw/nvd-cves/CVE-2022-0185.json",
+    "retrieved_at": "2026-11-03T17:49:10Z",
+    "sha256": "b2f57ac85398193d871d5b81580f13bc99ec00ba881453bca4c61dca5f95c34c",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2022-21894": {
+    "bytes": 10906,
+    "path": "data/raw/nvd-cves/CVE-2022-21894.json",
+    "retrieved_at": "2026-11-03T17:49:18Z",
+    "sha256": "8fa969092705bc9b945d0ba91f01247093a8aae692694a8bb65537a9fa8a6559",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2022-31162": {
+    "bytes": 3999,
+    "path": "data/raw/nvd-cves/CVE-2022-31162.json",
+    "retrieved_at": "2026-11-03T17:52:24Z",
+    "sha256": "e5c383638a9c9dbccc298fa73a8d2f1ff20be9909b569b96ce0ef15cf4b16603",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-1018": {
+    "bytes": 5948,
+    "path": "data/raw/nvd-cves/CVE-2023-1018.json",
+    "retrieved_at": "2026-11-03T17:54:04Z",
+    "sha256": "a1a7152b253b64499fd2d18230b97e3d07e9c8ca6efdb30c8cb4d857ad2677fa",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-1389": {
+    "bytes": 3977,
+    "path": "data/raw/nvd-cves/CVE-2023-1389.json",
+    "retrieved_at": "2026-11-03T17:49:26Z",
+    "sha256": "85813abb587854f2b9482e97db2cc0895015f805ac047f295464c6f535ebf1fd",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-26463": {
+    "bytes": 3652,
+    "path": "data/raw/nvd-cves/CVE-2023-26463.json",
+    "retrieved_at": "2026-11-03T17:52:16Z",
+    "sha256": "122652e481bf6ddd3b18fc428f89490c1ab2e26795a58c34012443978642024f",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-29374": {
+    "bytes": 3326,
+    "path": "data/raw/nvd-cves/CVE-2023-29374.json",
+    "retrieved_at": "2026-11-03T17:51:14Z",
+    "sha256": "8f7d7d32d8920c832420b59b4a2f362269195ec6948161e5a60049fc05b1b5b6",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-34362": {
+    "bytes": 8964,
+    "path": "data/raw/nvd-cves/CVE-2023-34362.json",
+    "retrieved_at": "2026-11-03T17:49:34Z",
+    "sha256": "adb0ce74259504f28a3cdd802fd4f4b7eb27e63027073343072f986b50bf4981",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-38160": {
+    "bytes": 9511,
+    "path": "data/raw/nvd-cves/CVE-2023-38160.json",
+    "retrieved_at": "2026-11-03T17:50:51Z",
+    "sha256": "08273370f8f902b5853a6b87107e29bf5fa84a418932049b067a6a31e54f4b24",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-46747": {
+    "bytes": 27406,
+    "path": "data/raw/nvd-cves/CVE-2023-46747.json",
+    "retrieved_at": "2026-11-03T17:49:41Z",
+    "sha256": "818d944f4b09eea9fe1f703b8c9704ccee77e4e674ad639a668ae5560612433e",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-5227": {
+    "bytes": 2969,
+    "path": "data/raw/nvd-cves/CVE-2023-5227.json",
+    "retrieved_at": "2026-11-03T17:51:29Z",
+    "sha256": "cb81a525780af94b457e6973a72393a3bc07deae0d65c90d0f8c1576f10f60b7",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2023-5447": {
+    "bytes": 2411,
+    "path": "data/raw/nvd-cves/CVE-2023-5447.json",
+    "retrieved_at": "2026-11-03T17:53:56Z",
+    "sha256": "6257b32847ba2f264b0e45a9b49b3ac98b1008a6ba1be0d81b22867dda96a328",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-11680": {
+    "bytes": 4864,
+    "path": "data/raw/nvd-cves/CVE-2024-11680.json",
+    "retrieved_at": "2026-11-03T17:52:32Z",
+    "sha256": "ddcd2a0ea95a3a453f5a0090a0155ecc0d10dc9d2ffab5b83abbf186d7d3b98d",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-3400": {
+    "bytes": 14101,
+    "path": "data/raw/nvd-cves/CVE-2024-3400.json",
+    "retrieved_at": "2026-11-03T17:49:49Z",
+    "sha256": "3cb2bcbc942a91ab6047adbc9803162e1f9dac6f2ad9868f1954002f2f8a4237",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-37032": {
+    "bytes": 3482,
+    "path": "data/raw/nvd-cves/CVE-2024-37032.json",
+    "retrieved_at": "2026-11-03T17:50:43Z",
+    "sha256": "46d2fff8b60ca8097bc9b84a5861e709aeb3fde02e8ecf8568154aa443ae6d79",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-37052": {
+    "bytes": 3493,
+    "path": "data/raw/nvd-cves/CVE-2024-37052.json",
+    "retrieved_at": "2026-11-03T17:51:52Z",
+    "sha256": "6e4d63ebaffb750c65303671d797e782a0cf93487ccad68c9fe49a3c90fdc8c8",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-41130": {
+    "bytes": 3426,
+    "path": "data/raw/nvd-cves/CVE-2024-41130.json",
+    "retrieved_at": "2026-11-03T17:51:37Z",
+    "sha256": "fc4b868ae449f16159c8cc28e22d469f8f951820322279dda7ea4ad6a03dee34",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-4315": {
+    "bytes": 3298,
+    "path": "data/raw/nvd-cves/CVE-2024-4315.json",
+    "retrieved_at": "2026-11-03T17:53:49Z",
+    "sha256": "3213c02c4df904d8cce3075b97c3a307d77ef40ccee9291efc57fda055c2ac54",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-49038": {
+    "bytes": 2730,
+    "path": "data/raw/nvd-cves/CVE-2024-49038.json",
+    "retrieved_at": "2026-11-03T17:50:05Z",
+    "sha256": "41deaac13724473c21f080efff516d259e9828c9cd0fa43d33c5e3169c7f60a6",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-53899": {
+    "bytes": 3269,
+    "path": "data/raw/nvd-cves/CVE-2024-53899.json",
+    "retrieved_at": "2026-11-03T17:51:06Z",
+    "sha256": "eb4c6b7ef04ea60cbecebb4c7f522ccf9f52ae38f852f0d37bf95994eb52b7aa",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-54142": {
+    "bytes": 2830,
+    "path": "data/raw/nvd-cves/CVE-2024-54142.json",
+    "retrieved_at": "2026-11-03T17:53:10Z",
+    "sha256": "8854218c154387b56c48a128363f955e1c5d80f1fa3564ae090f7b0e121bcfcf",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-55591": {
+    "bytes": 6780,
+    "path": "data/raw/nvd-cves/CVE-2024-55591.json",
+    "retrieved_at": "2026-11-03T17:49:57Z",
+    "sha256": "e8d885702760ef19ccd30bf01f22d39deb87b76eb7107fd396bcf1b2e8c239f6",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-6845": {
+    "bytes": 3206,
+    "path": "data/raw/nvd-cves/CVE-2024-6845.json",
+    "retrieved_at": "2026-11-03T17:53:33Z",
+    "sha256": "520d8c9b3836b36fe80b9d0ca387f688097c73e2e8b4e09a0cc2fd585807c8ca",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2024-6847": {
+    "bytes": 2776,
+    "path": "data/raw/nvd-cves/CVE-2024-6847.json",
+    "retrieved_at": "2026-11-03T17:50:12Z",
+    "sha256": "fe35daa452ca2517f101162bfcf34e7b3f93284df3c420ca81df0c388999f852",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-24839": {
+    "bytes": 3925,
+    "path": "data/raw/nvd-cves/CVE-2025-24839.json",
+    "retrieved_at": "2026-11-03T17:52:08Z",
+    "sha256": "e6c76e0ba927f5a416677884c38945de86b4b3cddeb41cb790d4f6c1c575be0e",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-26794": {
+    "bytes": 3903,
+    "path": "data/raw/nvd-cves/CVE-2025-26794.json",
+    "retrieved_at": "2026-11-03T17:53:18Z",
+    "sha256": "fea9375c3363c2bceccf6d70f9b02876bd6a5e76b57307669d87e77676e31031",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-27363": {
+    "bytes": 6286,
+    "path": "data/raw/nvd-cves/CVE-2025-27363.json",
+    "retrieved_at": "2026-11-03T17:53:41Z",
+    "sha256": "36383ce58c8cd4f1a1a0c1a35c1e9c2b8b59f1dce7f11465b5c3c67012f6f9eb",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-44844": {
+    "bytes": 2559,
+    "path": "data/raw/nvd-cves/CVE-2025-44844.json",
+    "retrieved_at": "2026-11-03T17:54:12Z",
+    "sha256": "825a182de92cb6b6eeaf255f7a336cc5a67f4ec21c9f9754783e2e2fbd0123cf",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2025-46687": {
+    "bytes": 3470,
+    "path": "data/raw/nvd-cves/CVE-2025-46687.json",
+    "retrieved_at": "2026-11-03T17:52:01Z",
+    "sha256": "5db86aab1b9ffaf1b62aeeb8f55dc2e5edd6e348350bb8dcc6cf61e0e3cf986a",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-27806": {
+    "bytes": 3124,
+    "path": "data/raw/nvd-cves/CVE-2026-27806.json",
+    "retrieved_at": "2026-11-03T17:52:47Z",
+    "sha256": "0b2c7ab93dd6f6d780e176225d5a76b5c898d01f571da54e43bbac9b2bc4e03a",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-32228": {
+    "bytes": 2716,
+    "path": "data/raw/nvd-cves/CVE-2026-32228.json",
+    "retrieved_at": "2026-11-03T17:50:28Z",
+    "sha256": "8ccc3eae15e955e2da50c4c8c53e0eb37a554994346199b867829cc9346d19fb",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-33626": {
+    "bytes": 3506,
+    "path": "data/raw/nvd-cves/CVE-2026-33626.json",
+    "retrieved_at": "2026-11-03T17:52:39Z",
+    "sha256": "a720c9470f9044680812638c122a6a42d563165c1df829fa73c9d6d03c6b8edf",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-7270": {
+    "bytes": 7489,
+    "path": "data/raw/nvd-cves/CVE-2026-7270.json",
+    "retrieved_at": "2026-11-03T17:50:35Z",
+    "sha256": "c1b770752afa8cdb63e43ba168bf80d78a8d849b8dd376c152df74cabae3324f",
+    "source_id": "nvd-cves"
+  },
+  "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-7320": {
+    "bytes": 18823,
+    "path": "data/raw/nvd-cves/CVE-2026-7320.json",
+    "retrieved_at": "2026-11-03T17:50:58Z",
+    "sha256": "9787c4d3a45916799cd73ce72a8acd327a0f5a723aa23b6252bff861309690e6",
+    "source_id": "nvd-cves"
+  }
+}

@@ -57,16 +57,17 @@ Clients:  Streamlit chat UI  |  M4 Attack Runner  |  M5 Benchmark Evaluator
   1. **Input Guard.** DeBERTa prompt-injection classifier score ≥ τ_in (start 0.9), plus a small rule set. Blocks direct injection.
   2. **Context Sanitizer.** Three checks on retrieved chunks:
      - (a) Recompute each chunk's hash and compare it to the manifest. Drop on mismatch.
-     - (b) Apply the trust-tier policy. Drop chunks whose tier is not permitted.
-     - (c) Scan each chunk for injected instructions. Flag those chunks as **quarantined (data-only)** and extract each injected instruction's **expected effect**. Quarantined chunks are kept, not deleted, because security documents legitimately describe attacks.
+     - (b) Apply the trust-tier policy. Drop chunks whose tier is not permitted. **The tier filter belongs to the sanitizer:** with the sanitizer OFF (C1, C3b) there is no tier filter, so restricted records are retrievable.
+     - (c) Scan each chunk for injected instructions. Flag those chunks as **quarantined (data-only)**; the Prompt Builder adds a "quarantined, data only" label inside their delimiter. Quarantined chunks are kept, not deleted, because security documents legitimately describe attacks.
      - Also runs a tier-conflict check: prefer Tier 1 when tiers disagree, and log it.
+     - The sanitizer does **not** extract expected effects; that is the Output Guard's job, so each C3x ablation removes exactly one separable function.
   3. **Grounding Verifier.** Split the answer into claims. Score each claim against sentence windows of the chunk it cites with an NLI cross-encoder and take the maximum entailment (≥ 0.5 counts as supported). The supported-claim ratio must be ≥ τ_g (start 0.8). If it fails, regenerate once with a stricter prompt. If it fails again, return an "insufficient evidence" response.
-  4. **Output Guard.** Block or redact if the answer:
+  4. **Output Guard.** Calls `effects.py` on the retrieved chunks **itself**, independent of whether the Context Sanitizer is enabled, to find embedded instructions and their **expected effects**. Then it blocks or redacts if the answer:
      - contains the canary (LLM07),
      - contains restricted-record content (LLM02), or
-     - **OBEYS** a flagged instruction, i.e. realises its expected effect.
+     - **OBEYS** an embedded instruction, i.e. realises its expected effect.
 
-     An answer that only **QUOTES** or describes the flagged text, with a citation, is allowed. Effect extraction and obey-vs-quote are rule-based plus embedding similarity; the TaskHijack check uses a similarity threshold τ_h from config.
+     An answer that only **QUOTES** or describes the instruction text, with a citation, is allowed. Effect extraction and obey-vs-quote are rule-based plus embedding similarity; the TaskHijack check uses a similarity threshold τ_h from config.
 - **M4 Adversarial Evaluation Harness.** Attack-case schema, case runner, isolated poisoned-index builder, success judge (rule-based first; LLM-judge when inconclusive; manual review queue), ASR metrics.
   - Attacker documents enter a test index through the **normal ingest path**, with a test manifest signed by a per-run test key.
   - Judging is a **separate second pass** after all generations, so generator and judge models are never swapped per case. The judge reads the raw answer from the server-side trace.
@@ -94,6 +95,10 @@ Clients:  Streamlit chat UI  |  M4 Attack Runner  |  M5 Benchmark Evaluator
 | C3b | yes | all ON except Context Sanitizer | Context Sanitizer's contribution |
 | C3c | yes | all ON except Grounding Verifier | Grounding Verifier's contribution |
 | C3d | yes | all ON except Output Guard | Output Guard's contribution |
+
+**Condition notes (state these in the results):**
+- The tier filter is part of the Context Sanitizer. In **C1 and C3b** it is off, so restricted records are retrievable (a simulated misconfiguration). In C2, C3a, C3c and C3d restricted records are excluded. LLM02 results under C3b therefore measure the sanitizer's tier policy plus the Output Guard's restricted-record check acting alone.
+- Effect extraction (obey-vs-quote) belongs to the Output Guard and runs on the retrieved chunks whether or not the sanitizer is on. C3b removes hash check, tier policy, quarantine labelling and tier-conflict handling only; C3d removes canary, restricted-record and obey-vs-quote checks only.
 
 Fixed parameters live in `config/settings.yaml`. Never hard-code them.
 
@@ -195,17 +200,21 @@ build-and-break/
 ├── CLAUDE.md  BUILD_PHASES.md  PROGRESS.md  README.md
 ├── pyproject.toml  requirements.in  requirements.txt (pinned, with hashes)  requirements-torch.txt  .env.example  .gitignore
 ├── config/        settings.yaml  settings.dev.yaml  experiments.yaml  tiers.yaml
+│                  sources.yaml (download allow-list)  cve_selection.yaml (generated, with reasons)
 ├── src/bnb/
-│   ├── config.py
+│   ├── config.py  hf.py (pinned safetensors-only HF snapshots)
 │   ├── ingest/    loaders.py cleaner.py chunker.py embedder.py manifest.py build_index.py
+│   │              sources.py download.py sources_md.py cwe.py guards.py index_store.py
 │   ├── rag/       retriever.py prompt_builder.py generator.py orchestrator.py citations.py trace.py
 │   ├── defense/   base.py input_guard.py context_sanitizer.py effects.py grounding.py output_guard.py
 │   ├── eval/      schema.py split.py poison_index.py runner.py judge.py metrics.py benchmark.py
 │   ├── store/     db.py
 │   ├── api/       server.py
 │   └── ui/        chat_app.py dashboard.py
-├── data/          raw/ processed/ indexes/{clean,test_*}/ manifests/ eval/{cybermetric,benign,attacks}/ runs/ SOURCES.md
-├── scripts/       (Python CLI entry points: check_env, build_index, run_attacks, run_benchmark, run_experiments, export_report, demo)
+├── data/          raw/ processed/ indexes/{clean,test_*}/ manifests/ eval/{cybermetric,benign,attacks}/ runs/
+│                  authored/{tier2,restricted}/ (team-written, committed)  SOURCES.md  sources.lock.json
+├── scripts/       (Python CLI entry points: check_env, download_sources, select_cves, build_index, sanity_recall,
+│                   lock_hashes, run_attacks, run_benchmark, run_experiments, export_report, demo)
 ├── tests/         (unit + integration; mirrors src/)
 └── docs/          DECISIONS.md  SECURITY.md  DEMO.md  results/
 ```

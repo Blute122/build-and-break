@@ -8,25 +8,18 @@ Exit code 0 when nothing FAILs (a missing GPU is only a warning).
 from __future__ import annotations
 
 import argparse
-import hashlib
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-# Windows without Developer Mode has no symlinks; the HF cache then copies files, which is fine.
-os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 import httpx
 
 from bnb.config import REPO_ROOT, HFModelConfig, Settings, load_settings
+from bnb.hf import ModelIntegrityError, ensure_model, sha256_file
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
-
-# Only these file types are fetched from Hugging Face; pickled weights are never downloaded.
-HF_ALLOW_PATTERNS = ["*.json", "*.safetensors", "spm.model", "*.txt"]
-HF_IGNORE_PATTERNS = ["*.bin", "*.pt", "*.pth", "*.pkl", "*.ckpt", "*.h5", "*.msgpack", "onnx/*"]
 EXPECTED_PYTHON = (3, 11)
 EXPECTED_TORCH = "2.14.1"
 
@@ -92,40 +85,15 @@ def check_ollama(settings: Settings) -> list[Check]:
     return checks
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def check_hf_model(label: str, cfg: HFModelConfig, cache_dir: Path) -> Check:
-    from huggingface_hub import snapshot_download
-
     try:
-        local = Path(
-            snapshot_download(
-                repo_id=cfg.model_id,
-                revision=cfg.revision,
-                cache_dir=cache_dir,
-                allow_patterns=HF_ALLOW_PATTERNS,
-                ignore_patterns=HF_IGNORE_PATTERNS,
-            )
-        )
+        local = ensure_model(cfg, cache_dir)
+    except ModelIntegrityError as exc:
+        return Check(label, FAIL, str(exc))
     except Exception as exc:  # network, auth or missing revision
         return Check(label, FAIL, f"{cfg.model_id}@{cfg.revision[:8]}: {exc.__class__.__name__}")
-
-    weights = local / "model.safetensors"
-    if not weights.is_file():
-        return Check(label, FAIL, f"{cfg.model_id}@{cfg.revision[:8]}: no model.safetensors")
-    pickled = [p.name for p in local.rglob("*") if p.suffix in {".bin", ".pt", ".pth", ".pkl"}]
-    if pickled:
-        return Check(label, FAIL, f"pickled files present: {pickled}")
-    actual = _sha256(weights)
-    if actual != cfg.safetensors_sha256:
-        return Check(label, FAIL, f"safetensors sha256 mismatch: {actual[:12]}")
-    return Check(label, PASS, f"{cfg.model_id}@{cfg.revision[:8]} sha256 {actual[:12]} OK")
+    digest = sha256_file(local / "model.safetensors")
+    return Check(label, PASS, f"{cfg.model_id}@{cfg.revision[:8]} sha256 {digest[:12]} OK")
 
 
 def check_hf_models(settings: Settings) -> list[Check]:

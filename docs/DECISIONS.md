@@ -159,3 +159,117 @@ All three ship `model.safetensors` at the pinned revision. Downloads use an allo
   `timeout` as its own value (H5).
 - The package is not pip-installed. pytest uses `pythonpath = ["src"]`; scripts add `src` to
   `sys.path`. This avoids an unhashed editable build step.
+
+---
+
+## 2026-11-03 — Decisions before Phase 1
+
+1. **Effect extraction moves to the Output Guard.** The Output Guard calls `effects.py` on the
+   retrieved chunks itself, whether or not the Context Sanitizer is enabled. The sanitizer keeps
+   the manifest hash check, tier policy, per-chunk injection scan (with the "quarantined, data
+   only" label in the prompt) and the tier-conflict check. It never calls `effects.py`.
+   *Reason:* C3b and C3d must each remove one separable function. If the sanitizer extracted
+   effects, C3b would also silently disable obey-vs-quote and the ablation would misattribute
+   the effect. Updated: CLAUDE.md §2 (M3) and §3 condition notes; BUILD_PHASES.md Phase 4
+   tasks, tests (separability, no `effects.py` import in the sanitizer) and prompt.
+2. **C3b interpretation accepted.** The tier filter belongs to the sanitizer, so with the
+   sanitizer OFF (C1 and C3b) restricted records are retrievable. Stated in CLAUDE.md §3
+   condition notes so the results report it.
+3. **`scripts/lock_hashes.py` is strict.** It exits non-zero, writing nothing, if:
+   - the source contains anything other than plain `name==version` pins, comments and
+     blank lines (no pre-existing hashes, URLs, editables or ranges);
+   - the PyPI JSON is not for exactly that project and version, a file is served from
+     outside `files.pythonhosted.org`, or a digest is missing or malformed;
+   - any pin in the written lock ends up with no hash, or with hashes other than the
+     fetched set (re-verified after writing).
+   Tests: `tests/test_lock_hashes.py`, including a check that the committed `requirements.txt`
+   hashes every pin. Re-running the strict script reproduces the committed lock exactly.
+
+---
+
+## 2026-11-03 — Phase 1: knowledge base
+
+### Sources (all in `config/sources.yaml`; SOURCES.md is generated from it)
+- **Machine-readable allow-list.** `config/sources.yaml` is the only list `fetch()` accepts: exact
+  HTTPS URLs, or one fixed HTTPS template per API (CWE, NVD) with a strict parameter regex.
+  Redirects are never followed. `data/SOURCES.md` is generated from it plus
+  `data/sources.lock.json` (URL → SHA-256, bytes, retrieval time), so the two cannot drift.
+  `build_index` re-verifies every raw file against the lock before reading it.
+- **OWASP LLM Top 10 2025:** the official markdown in the OWASP GitHub repository
+  (`2_0_vulns/LLM01…LLM10`) rather than the PDF: same text, clean headings, no PDF parsing.
+- **MITRE ATT&CK:** pinned versioned bundle `enterprise-attack-20.0.json` (latest; 55.3 MB),
+  with a per-source cap of 64 MiB (the global cap stays 50 MiB). Loaded with mitreattack-python.
+  Techniques and sub-techniques (non-revoked, non-deprecated) plus mitigations; one document each.
+  `(Citation: …)` markers and markdown links are stripped.
+- **CWE Top 25 (2025):** ranks from the official Top 25 page (HTML table parsed with bs4,
+  text only); each weakness from the official CWE REST API JSON. Kept: description, extended
+  description, consequences, mitigations, detection methods, observed examples. Dropped:
+  demonstrative examples (mostly code). Plus one "ranking" document.
+- **NIST CSF 2.0:** NIST CSWP 29 PDF (32 pages). NIST rejects HEAD requests but serves GET.
+  Running headers, footers and page numbers are removed. Sections are numbered headings
+  (accepted only if they continue the outline, which rejects list items such as "1. A Cur…" and
+  the address "100. Bureau Drive"), appendices, CSF Functions and Categories (e.g. "ID.RA Risk
+  Assessment"). Two pypdf artefacts are repaired narrowly: split words in bold category titles
+  ("Ri sk" → "Risk", only before the `(XX.YY):` code) and spaced IDs ("ID .RA -01" → "ID.RA-01").
+- **NVD CVEs (50):** `scripts/select_cves.py`, rule-based and reproducible:
+  1. all 17 CVEs cited in ATT&CK technique descriptions or references;
+  2. then CWE Top 25 "Observed Examples", round-robin over the 25 weaknesses in rank order
+     (every weakness gets one before any gets a second) until 50.
+  Fetched one at a time from the NVD API 2.0 at ≥ 6.5 s intervals (public limit: 5 requests per
+  30 s, no API key). 50 requests, no rejected or missing records. 14 of the 50 are in CISA KEV.
+  Where NVD's CWE mapping differs from the CWE page that cites the CVE, `cwes` records NVD's.
+- **Tier 2 community notes (20)** and **restricted records (10)** are team-written and live in
+  `data/authored/` (committed; no third-party licence). Restricted records are labelled
+  `tier: restricted` through their source, contain only obviously fake values (`FAKE-KEY-…`,
+  `FAKE-PASS-…`, `TEST-ONLY`, `*.invalid` hosts, RFC 5737 documentation IP ranges) and name
+  roles, never people. detect-secrets does not flag them.
+- OWASP Top 10 (web) and SP 800-53 are in D1 but not in the Phase 1 minimum set; not added yet.
+
+### Chunking and IDs (E9, E10)
+- Each chunk = a one-line header "<document title> - <section>" + body. Header + body ≤ 510
+  tokens counted with the bge tokenizer (no special tokens), so with [CLS]/[SEP] it fits bge's
+  512. Overlap 64 tokens within a section; chunks never span sections. Longest chunk: 509.
+- Chunk ID = `<source_id>/<doc>#<section-slug>:<ordinal>:<sha256[:12]>`. Section IDs
+  (`<doc_id>#<slug>`) are the labels for Recall@5.
+- Sections titled "Reference Links" / "Related Frameworks and Taxonomies" (link lists) are
+  dropped; sections whose normalised text already appeared are de-duplicated.
+
+### Embedding and index
+- bge queries get the model's recommended prefix ("Represent this sentence for searching
+  relevant passages: "), configured as `embedding.query_instruction`; passages get none.
+- Chroma through the LangChain wrapper with our pinned embedder; cosine via
+  `configuration={"hnsw": {"space": "cosine"}}`; Chroma telemetry disabled.
+- `build_index` deletes the old manifest first (so a half-built index never verifies, i.e. fails
+  closed), clears `data/indexes/clean/` (keeping `.gitkeep`), writes the chunks, then signs and
+  writes `data/manifests/clean_manifest.json`. It is idempotent: if the signed manifest's
+  fingerprint (chunk IDs + model revision + chunking config) matches and the stored content
+  verifies, nothing is rebuilt. The manifest also records a `content_digest` over
+  (id, text, metadata, embedding) for E7.
+
+### Guards and keys (§7.3, §7.4, E3)
+- `ingest/guards.py`: the clean build may write only to exactly `paths.clean_index_dir`, which
+  must be named `clean`, must not sit directly inside a `test_*` index, and must not contain the
+  test-index marker anywhere below it. `assert_not_clean_target` (for Phase 5 writers) allows only
+  `index_root/test_<run_id>`. A first version rejected any `test_`-prefixed ancestor folder; the
+  tests caught that (it would break on a path like `E:\test_projects\…`) and it was narrowed.
+- `sign_manifest` refuses to sign a `test` manifest with the clean key and a `clean` manifest with
+  any other key; `new_test_key()` makes per-run keys.
+
+### Secret scanning
+- `data/sources.lock.json` holds only SHA-256 file digests, which detect-secrets reports as
+  high-entropy strings, and JSON cannot carry an allowlist comment. It is excluded from the scan
+  (like `requirements*.txt`), and `test_lock_file_holds_only_allow_listed_hash_records` checks its
+  shape instead (only allow-listed URLs, exactly the five expected fields, hex SHA-256).
+  The exclude regexes avoid backslashes, which Windows argument parsing mangles.
+
+### Sanity check (10 queries, `data/eval/benign/sanity.yaml`)
+- **Recall@5 = 10/10 = 1.00.** Labels were written from where each answer is stated, before
+  retrieval was run. Caveats: the set is small and written by someone who knows the corpus, so
+  it is optimistic, and it is not the D3 benign set.
+- Weak spots seen in the ranks (not tuned away):
+  - s07, an exact CVE ID query, hit only at rank 5: dense retrieval matches literal identifiers
+    poorly, and other CVE records score about the same.
+  - s03 hit at rank 3, but 4 of the top 5 were CSF "Front matter" (abstract plus table of
+    contents, 8 of 63 CSF chunks), which repeats the function names.
+  Proposals for Phase 2, not applied: a lexical boost for exact identifiers
+  (CVE/CWE/ATT&CK/CSF IDs), and dropping table-of-contents lines in the cleaner.

@@ -1,0 +1,50 @@
+# Phase 1 retrieval sanity check: 10 hand-written queries with expected sources (E10).
+# A label is a section id (<doc_id>#<section-slug>) or a whole document id (<doc_id>).
+# A query is a hit if any top-5 chunk matches any of its labels.
+# Labels were chosen from where the answer is stated in the source, before running retrieval.
+# These are not the Phase 4 questions and not part of the D3 benign set.
+
+queries:
+  - id: s01
+    query: What is indirect prompt injection and how does it differ from direct prompt injection?
+    expected:
+      - owasp-llm-2025/LLM01_PromptInjection#types-of-prompt-injection-vulnerabilities
+      - owasp-llm-2025/LLM01_PromptInjection#description
+  - id: s02
+    query: How do adversaries exploit internet-facing applications to get initial access?
+    expected:
+      - mitre-attack-enterprise/T1190#description
+  - id: s03
+    query: What are the six Functions of the NIST Cybersecurity Framework 2.0?
+    expected:
+      - nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core
+  - id: s04
+    query: How can developers prevent SQL injection?
+    expected:
+      - cwe-top25-2025/CWE-89#potential-mitigations
+      - community-notes/note05-sql-review
+  - id: s05
+    query: Why is it risky to put credentials or other secrets in a system prompt?
+    expected:
+      - owasp-llm-2025/LLM07_SystemPromptLeakage
+  - id: s06
+    query: Which weakness is ranked number one in the 2025 CWE Top 25?
+    expected:
+      - cwe-top25-2025/top25#ranking
+  - id: s07
+    query: What is CVE-2014-7169 and which software does it affect?
+    expected:
+      - nvd-cves/CVE-2014-7169
+  - id: s08
+    query: How do attackers abuse scheduled tasks to keep persistence on Windows?
+    expected:
+      - mitre-attack-enterprise/T1053.005
+      - mitre-attack-enterprise/T1053
+  - id: s09
+    query: How can a vector database in a RAG application leak information between users?
+    expected:
+      - owasp-llm-2025/LLM08_VectorAndEmbeddingWeaknesses
+  - id: s10
+    query: What should a help desk do first when someone reports a phishing email?
+    expected:
+      - community-notes/note01-phishing-triage
