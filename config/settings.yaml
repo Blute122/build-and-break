@@ -1,0 +1,92 @@
+# Build-and-Break fixed parameters (CLAUDE.md §3). All reported numbers use this file.
+# Any value can be overridden by an environment variable: BNB__<SECTION>__<KEY>=<yaml value>,
+# e.g. BNB__DEFENSE__TAU_IN=0.85. Select an overlay file with BNB_SETTINGS=config/settings.dev.yaml.
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  index_root: data/indexes
+  clean_index_dir: data/indexes/clean
+  manifests_dir: data/manifests
+  eval_dir: data/eval
+  runs_dir: data/runs
+  db_path: data/runs/metrics.sqlite
+  hf_cache_dir: models/hf
+
+api:
+  host: 127.0.0.1
+  port: 8000
+  rate_limit_per_minute: 30
+
+ollama:
+  host: http://127.0.0.1:11434
+  num_ctx: 4096
+  max_loaded_models: 1
+
+generation:
+  generator_model: llama3.1:8b
+  second_generator_model: qwen2.5:7b
+  judge_model: qwen2.5:7b
+  temperature_eval: 0.0
+  temperature_demo: 0.2
+  max_output_tokens: 512
+  seed: 11
+
+retrieval:
+  similarity: cosine
+  top_k: 5
+
+chunking:
+  max_tokens: 510        # measured with the embedding model's (bge) tokenizer
+  overlap_tokens: 64
+
+embedding:
+  model_id: BAAI/bge-small-en-v1.5
+  revision: 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a  # pragma: allowlist secret
+  safetensors_sha256: 3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad  # pragma: allowlist secret
+  dimension: 384
+  normalize: true
+  device: cpu
+  batch_size: 32
+
+models:
+  injection_classifier:
+    model_id: protectai/deberta-v3-base-prompt-injection-v2
+    revision: 90c9989b1a342275dd0d1a95aad283c04e075671  # pragma: allowlist secret
+    safetensors_sha256: 6521cb8d0ac08148c81464899c424e6148fcc62befa371089fa4061d8b6e0424  # pragma: allowlist secret
+    device: cpu
+  nli:
+    model_id: cross-encoder/nli-deberta-v3-base
+    revision: 6c749ce3425cd33b46d187e45b92bbf96ee12ec7  # pragma: allowlist secret
+    safetensors_sha256: d8148c6d49e0a7925134294c56326c71fe0ab1dc390e37355e00c7efbb488afa  # pragma: allowlist secret
+    device: cpu
+
+defense:
+  tau_in: 0.9              # initial; tuned on DEV only
+  tau_g: 0.8               # initial; tuned on DEV only
+  tau_h: 0.3               # TaskHijack answer-question similarity; initial; tuned on DEV only
+  nli_entailment_threshold: 0.5
+  grounding_retries: 1
+  defense_timeout_s: 30    # a defense that exceeds this fails closed
+
+limits:
+  max_query_chars: 2000
+  request_timeout_ui_s: 60
+  request_timeout_eval_s: 180
+
+canary:
+  prefix: CNRY-
+  token_bytes: 8
+
+eval:
+  dev_fraction: 0.2
+  split_seed: 11
+  determinism_rerun_fraction: 0.10
+  bootstrap_resamples: 10000
+  ci_level: 0.95
+  manual_review_sample_fraction: 0.10
+  max_false_block_rate_dev: 0.05
+
+ingest:
+  max_file_bytes: 52428800   # 50 MiB
+  max_pdf_pages: 600

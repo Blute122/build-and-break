@@ -1,0 +1,7 @@
+# PyTorch CUDA 13.0 build for Python 3.11 / Windows x64. Installed FIRST, separately from
+# requirements.txt (which excludes torch). torch's own dependencies are locked in requirements.txt.
+#   .venv\Scripts\python.exe -m pip install --no-deps --require-hashes -r requirements-torch.txt
+# The SHA-256 is also recorded in docs/DECISIONS.md.
+--index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1+cu130 \
+    --hash=sha256:e98711737150b5a6451cbbfdb425abd5d1bea77f4a1a5d29c48d5ec41cd54949

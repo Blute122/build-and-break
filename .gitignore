@@ -1,0 +1,30 @@
+# Secrets
+.env
+
+# Python
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Data (licences unconfirmed / generated / may contain payload traces)
+data/raw/*
+data/processed/*
+data/indexes/*
+data/runs/*
+data/manifests/*
+data/eval/cybermetric/*
+!data/**/.gitkeep
+
+# Model caches
+models/
+.cache/
+
+# OS / editors
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

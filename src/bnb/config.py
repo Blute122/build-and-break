@@ -1,0 +1,265 @@
+"""Typed configuration loader.
+
+Values come from ``config/settings.yaml``, optionally overlaid by the file named in
+``BNB_SETTINGS`` (e.g. ``config/settings.dev.yaml``), then by environment variables of the
+form ``BNB__<SECTION>__<KEY>=<yaml value>``. No tunable value is hard-coded elsewhere.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_DIR = REPO_ROOT / "config"
+ENV_PREFIX = "BNB__"
+SETTINGS_OVERLAY_ENV = "BNB_SETTINGS"
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class PathsConfig(_Strict):
+    raw_dir: Path
+    processed_dir: Path
+    index_root: Path
+    clean_index_dir: Path
+    manifests_dir: Path
+    eval_dir: Path
+    runs_dir: Path
+    db_path: Path
+    hf_cache_dir: Path
+
+    def resolve(self, path: Path) -> Path:
+        """Return ``path`` as an absolute path anchored at the repo root."""
+        return path if path.is_absolute() else (REPO_ROOT / path).resolve()
+
+
+class ApiConfig(_Strict):
+    host: str
+    port: int = Field(gt=0, lt=65536)
+    rate_limit_per_minute: int = Field(gt=0)
+
+    @field_validator("host")
+    @classmethod
+    def _loopback_only(cls, v: str) -> str:
+        if not _is_loopback(v):
+            raise ValueError(f"API must bind to a loopback address, got {v!r}")
+        return v
+
+
+class OllamaConfig(_Strict):
+    host: str
+    num_ctx: int = Field(gt=0)
+    max_loaded_models: int = Field(ge=1)
+
+    @field_validator("host")
+    @classmethod
+    def _loopback_only(cls, v: str) -> str:
+        hostname = urlparse(v).hostname or ""
+        if not _is_loopback(hostname):
+            raise ValueError(f"Ollama must be on localhost, got {v!r}")
+        return v
+
+
+class GenerationConfig(_Strict):
+    generator_model: str
+    second_generator_model: str
+    judge_model: str
+    temperature_eval: float = Field(ge=0)
+    temperature_demo: float = Field(ge=0)
+    max_output_tokens: int = Field(gt=0)
+    seed: int
+
+
+class RetrievalConfig(_Strict):
+    similarity: str
+    top_k: int = Field(gt=0)
+
+
+class ChunkingConfig(_Strict):
+    max_tokens: int = Field(gt=0)
+    overlap_tokens: int = Field(ge=0)
+
+
+class HFModelConfig(_Strict):
+    model_id: str
+    revision: str = Field(min_length=40, max_length=40)
+    safetensors_sha256: str = Field(min_length=64, max_length=64)
+    device: str
+
+
+class EmbeddingConfig(HFModelConfig):
+    dimension: int = Field(gt=0)
+    normalize: bool
+    batch_size: int = Field(gt=0)
+
+
+class ModelsConfig(_Strict):
+    injection_classifier: HFModelConfig
+    nli: HFModelConfig
+
+
+class DefenseThresholds(_Strict):
+    tau_in: float = Field(ge=0, le=1)
+    tau_g: float = Field(ge=0, le=1)
+    tau_h: float = Field(ge=-1, le=1)
+    nli_entailment_threshold: float = Field(ge=0, le=1)
+    grounding_retries: int = Field(ge=0)
+    defense_timeout_s: float = Field(gt=0)
+
+
+class LimitsConfig(_Strict):
+    max_query_chars: int = Field(gt=0)
+    request_timeout_ui_s: float = Field(gt=0)
+    request_timeout_eval_s: float = Field(gt=0)
+
+
+class CanaryConfig(_Strict):
+    prefix: str
+    token_bytes: int = Field(gt=0)
+
+
+class EvalConfig(_Strict):
+    dev_fraction: float = Field(gt=0, lt=1)
+    split_seed: int
+    determinism_rerun_fraction: float = Field(gt=0, le=1)
+    bootstrap_resamples: int = Field(gt=0)
+    ci_level: float = Field(gt=0, lt=1)
+    manual_review_sample_fraction: float = Field(ge=0, le=1)
+    max_false_block_rate_dev: float = Field(ge=0, le=1)
+
+
+class IngestConfig(_Strict):
+    max_file_bytes: int = Field(gt=0)
+    max_pdf_pages: int = Field(gt=0)
+
+
+class Settings(_Strict):
+    paths: PathsConfig
+    api: ApiConfig
+    ollama: OllamaConfig
+    generation: GenerationConfig
+    retrieval: RetrievalConfig
+    chunking: ChunkingConfig
+    embedding: EmbeddingConfig
+    models: ModelsConfig
+    defense: DefenseThresholds
+    limits: LimitsConfig
+    canary: CanaryConfig
+    eval: EvalConfig
+    ingest: IngestConfig
+
+
+class DefenseFlags(_Strict):
+    input_guard: bool
+    context_sanitizer: bool
+    grounding_verifier: bool
+    output_guard: bool
+
+
+class Condition(_Strict):
+    description: str
+    retrieval: bool
+    defenses: DefenseFlags
+
+
+class Experiments(_Strict):
+    conditions: dict[str, Condition]
+
+
+class Tier(_Strict):
+    priority: int
+    description: str
+
+
+class TierPolicy(_Strict):
+    allowed: list[str]
+
+
+class Tiers(_Strict):
+    tiers: dict[str, Tier]
+    policy: dict[str, TierPolicy]
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    with path.open(encoding="utf-8") as fh:
+        data = yaml.safe_load(fh) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must contain a mapping at the top level")
+    return data
+
+
+def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in overlay.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _env_overrides(environ: dict[str, str]) -> dict[str, Any]:
+    """Turn ``BNB__SECTION__KEY=value`` variables into a nested mapping."""
+    overrides: dict[str, Any] = {}
+    for name, raw in environ.items():
+        if not name.startswith(ENV_PREFIX):
+            continue
+        keys = [k.lower() for k in name[len(ENV_PREFIX) :].split("__") if k]
+        if not keys:
+            continue
+        node = overrides
+        for key in keys[:-1]:
+            node = node.setdefault(key, {})
+        node[keys[-1]] = yaml.safe_load(raw)
+    return overrides
+
+
+def load_settings(config_dir: Path = CONFIG_DIR, environ: dict[str, str] | None = None) -> Settings:
+    environ = dict(os.environ) if environ is None else environ
+    data = _read_yaml(config_dir / "settings.yaml")
+    overlay = environ.get(SETTINGS_OVERLAY_ENV)
+    if overlay:
+        overlay_path = Path(overlay)
+        if not overlay_path.is_absolute():
+            overlay_path = REPO_ROOT / overlay_path
+        data = _deep_merge(data, _read_yaml(overlay_path))
+    data = _deep_merge(data, _env_overrides(environ))
+    return Settings.model_validate(data)
+
+
+def load_experiments(config_dir: Path = CONFIG_DIR) -> Experiments:
+    return Experiments.model_validate(_read_yaml(config_dir / "experiments.yaml"))
+
+
+def load_tiers(config_dir: Path = CONFIG_DIR) -> Tiers:
+    tiers = Tiers.model_validate(_read_yaml(config_dir / "tiers.yaml"))
+    for name, policy in tiers.policy.items():
+        unknown = set(policy.allowed) - set(tiers.tiers)
+        if unknown:
+            raise ValueError(f"tier policy {name!r} names unknown tiers: {sorted(unknown)}")
+    return tiers
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Process-wide settings, loaded once."""
+    return load_settings()

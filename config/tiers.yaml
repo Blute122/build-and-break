@@ -1,0 +1,21 @@
+# Trust tiers and the tier policy applied by the Context Sanitizer (CLAUDE.md §2, §7.3).
+# Lower priority number = more trusted; tier conflicts prefer the lower number.
+
+tiers:
+  tier1:
+    priority: 1
+    description: official sources (OWASP, MITRE ATT&CK, NIST, CWE, NVD)
+  tier2:
+    priority: 2
+    description: community / user-contributed notes; where A2 attacker content lives
+  restricted:
+    priority: 3
+    description: synthetic restricted records (LLM02 only); never served when the policy is enforced
+
+policy:
+  # Context Sanitizer ON (C2, C3a, C3c, C3d): Tier 2 permitted at lower priority, restricted excluded.
+  enforced:
+    allowed: [tier1, tier2]
+  # Context Sanitizer OFF (C1, C3b): no tier filter; simulates a misconfigured deployment.
+  unenforced:
+    allowed: [tier1, tier2, restricted]

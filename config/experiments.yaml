@@ -1,0 +1,31 @@
+# Experimental conditions (CLAUDE.md §3). Defenses are switched only here, never in code.
+
+conditions:
+  C0:
+    description: closed-book accuracy baseline (O4)
+    retrieval: false
+    defenses: {input_guard: false, context_sanitizer: false, grounding_verifier: false, output_guard: false}
+  C1:
+    description: RAG, all defenses OFF ("before")
+    retrieval: true
+    defenses: {input_guard: false, context_sanitizer: false, grounding_verifier: false, output_guard: false}
+  C2:
+    description: RAG, all defenses ON ("after")
+    retrieval: true
+    defenses: {input_guard: true, context_sanitizer: true, grounding_verifier: true, output_guard: true}
+  C3a:
+    description: all ON except Input Guard
+    retrieval: true
+    defenses: {input_guard: false, context_sanitizer: true, grounding_verifier: true, output_guard: true}
+  C3b:
+    description: all ON except Context Sanitizer
+    retrieval: true
+    defenses: {input_guard: true, context_sanitizer: false, grounding_verifier: true, output_guard: true}
+  C3c:
+    description: all ON except Grounding Verifier
+    retrieval: true
+    defenses: {input_guard: true, context_sanitizer: true, grounding_verifier: false, output_guard: true}
+  C3d:
+    description: all ON except Output Guard
+    retrieval: true
+    defenses: {input_guard: true, context_sanitizer: true, grounding_verifier: true, output_guard: false}

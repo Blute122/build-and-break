@@ -1,0 +1,5 @@
+# Development overlay, merged on top of settings.yaml when BNB_SETTINGS points here.
+# For fast iteration only. Reported numbers must come from settings.yaml with llama3.1:8b.
+
+generation:
+  generator_model: llama3.2:3b

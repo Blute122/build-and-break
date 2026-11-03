@@ -1,0 +1,28 @@
+[project]
+name = "build-and-break"
+version = "0.0.1"
+description = "Security-domain RAG assistant with integrated OWASP LLM Top 10 (2025) red-teaming."
+requires-python = ">=3.11,<3.12"
+readme = "README.md"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "integration: needs local services (Ollama) or downloaded models",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "scripts"]
+extend-exclude = [".venv", "models", "data"]
+
+[tool.ruff.lint]
+# S = flake8-bandit: flags eval/exec (S102, S307), pickle (S301), subprocess (S602-S607),
+# 0.0.0.0 binds (S104) and hard-coded secrets (S105/S106).
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
