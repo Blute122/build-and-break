@@ -10,6 +10,7 @@ paths:
   manifests_dir: data/manifests
   eval_dir: data/eval
   runs_dir: data/runs
+  traces_dir: data/runs/traces
   db_path: data/runs/metrics.sqlite
   hf_cache_dir: models/hf
 
@@ -17,11 +18,13 @@ api:
   host: 127.0.0.1
   port: 8000
   rate_limit_per_minute: 30
+  max_sessions: 1000
 
 ollama:
   host: http://127.0.0.1:11434
   num_ctx: 4096
   max_loaded_models: 1
+  keep_alive: 30m
 
 generation:
   generator_model: llama3.1:8b

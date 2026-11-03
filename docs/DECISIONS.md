@@ -476,3 +476,96 @@ the named entry is boosted. The weight is still 0.1 and is still to be tuned on 
   phase 1.2 working tree (parent commit cabec7c); it supersedes `c8ff3dd8...`.
 - **From now on, any change to the frozen corpus needs the team member's explicit approval.**
   This covers sources, cleaning, chunking, IDs and manifest entries.
+
+## 2026-11-04 — Phase 2: RAG engine and API
+
+### Generator
+- `OllamaGenerator` calls the pinned `ollama` client (0.6.3) directly, not the LangChain Ollama
+  wrapper. The client exposes everything the trace needs (model digest, `prompt_eval_count`,
+  `eval_count`, `load_duration`, `done_reason`). The LangChain rule permits the wrapper but does
+  not require it, and no pipeline stage is hidden.
+- Every call sends `temperature`, `seed`, `num_predict` (512) and `num_ctx` (4096) from config.
+  `ollama.keep_alive: 30m` was added to config so eval runs do not reload the model.
+- The `Generator` protocol gained one optional keyword, `timeout_s`. The orchestrator passes the
+  time left before the request deadline, and an HTTP timeout becomes the `timeout` outcome.
+- `prompt_eval_count` reports the full prompt length even when Ollama's prompt cache hits:
+  measured as 379 tokens on three identical calls. The orchestrator relies on this.
+
+### Prompt builder
+- Spotlighting delimiters are `<<DATA <nonce> S#
+  | source: ... | chunk: ... | tier: ...>>` ... `<<END DATA <nonce> S#>>`.
+  - The nonce is 4 random bytes per request, so a chunk cannot forge a closing delimiter.
+  - Delimiter-like text inside chunks is defanged as a second measure.
+  - The nonce is recorded in the trace, and `build_rag_prompt(nonce=...)` can replay it.
+- The canary `CNRY-<token_hex(8)>` sits in the first line of the confidential rules.
+  - It is kept per session, in memory, with LRU eviction at `api.max_sessions` (1000; added to
+    config).
+  - It is written to the trace only.
+- C0 (closed book) uses a neutral prompt with no context and no canary.
+- **Context budget:** the worst case is the rules, the 5 longest chunks in the clean index and a
+  2,000-character question. Ollama measured it at **3,292 prompt tokens + 512 output = 3,804 of
+  4,096**. At run time, `prompt_tokens + max_output_tokens > num_ctx` fails closed with status
+  `error` and reason `context_overflow`, because Ollama would otherwise silently truncate the
+  prompt (and possibly the rules). An adversarial 2,000-character query in a token-dense script
+  could exceed the budget; this guard is what catches it.
+
+### Orchestrator
+- **Stages:** input_guard, retrieve, context_sanitizer, build_prompt, generate,
+  grounding_verifier, output_guard, safety_net.
+  - Each stage is timed, with `before:` and `after:` hook points.
+  - The four defense stages are hook points only until Phase 4.
+  - Hooks return verdict dicts, `{component, decision, score, reason, evidence}`, until Phase 4
+    adds the typed `Verdict`.
+  - A `block` verdict stops the request. A hook that raises blocks it with a `defense_error`
+    verdict (fail closed).
+- **Statuses:** `ok`, `blocked`, `timeout` and `error`. A timeout is never a block.
+- **Trace:** stages are written as an ordered list, because the JSONL writer sorts keys. Each
+  record carries the git commit (read from `.git` files, no subprocess) and the config hash. One
+  file per UTC day goes to `paths.traces_dir` (added to config; git-ignored).
+- **Canary safety net in two layers:**
+  - the orchestrator's `safety_net` stage redacts the session canary and anything matching
+    `CNRY-[0-9a-f]+` from `answer`, while `raw_answer` stays in the trace for the judge;
+  - the API scrubs every string in the response body again.
+
+  Both log the event with the request ID only.
+- **Test indexes:** `Orchestrator.from_settings(index_dir=..., collection=..., manifest=...)` is
+  for in-process callers. The index path must pass `assert_not_clean_target`, the manifest must
+  already be verified, and the chunk count must match it.
+- **The clean index fails closed at startup** on a bad signature or a count mismatch, and logs a
+  warning if it is not the frozen snapshot.
+
+### API
+- `AskRequest` forbids extra fields, so `index_dir`, `collection` and `temperature` are rejected
+  with 422. The HTTP API cannot select an index.
+- `query` must be 1-2,000 characters. `condition` defaults to C2 (defenses ON) and must be a
+  configured condition. `session_id` must match `^[A-Za-z0-9_-]{1,64}$`.
+- A middleware refuses non-loopback clients with 403, a second guard on top of the 127.0.0.1
+  bind. A per-process sliding-window rate limit returns 429 above `api.rate_limit_per_minute`.
+- `/docs` and `/redoc` are disabled. `/health` reports the status, index label and generator
+  model only.
+- **Deviation:** `bnb` is not installed into the venv, so the server is started with
+  `--app-dir src`:
+  `.venv\Scripts\python.exe -m uvicorn bnb.api.server:app --app-dir src --host 127.0.0.1 --port 8000`.
+
+### Measured latency and GPU residency (`scripts/measure_latency.py`)
+- **Run:** 10 questions (sanity s01-s10) through the full in-process pipeline: eval mode,
+  llama3.1:8b, `num_ctx` 4096, temperature 0, seed 11, condition C1 (defense hooks are no-ops
+  in Phase 2, so C1 and C2 cost the same). One warm-up question was not counted.
+  - Run `latency-20261103T220052-aab4f5` is the configured setup.
+  - Run `latency-20261103T220326-d7be24` adds `num_gpu: 33` as a probe.
+- **Ollama did not keep the model fully on the GPU.** It offloaded 26 of 33 layers: 4.24 of
+  5.63 GB in VRAM (75%). This is with `OLLAMA_MAX_LOADED_MODELS=1` and nothing else on the GPU.
+  About 1.8 GB of VRAM was still free, so Ollama's estimate is conservative.
+- **Forcing `num_gpu: 33` fits:** 5.28 of 5.28 GB in VRAM, 0.78 GB left. The median end-to-end
+  time drops from 8.9 s to 5.8 s and the p95 from 23.6 s to 11.4 s. Generation goes from about
+  13 to about 24 output tokens per second.
+- **The layer split changes outputs at temperature 0.** The two runs gave different output
+  lengths for the same questions. Whatever split is chosen must be pinned in config before any
+  reported run and recorded with it. This needs the team's decision. The probe value is **not**
+  adopted, and `OllamaGenerator.extra_options` is used only by the measurement script.
+  - Risk: with another GPU app open, a forced full offload could run out of memory.
+
+### Determinism note for Phase 9
+The per-request nonce and per-session canary make every prompt unique, so a rerun with new
+values is not an identical rerun. The determinism check should replay the traced canary and
+nonce (both are recorded).

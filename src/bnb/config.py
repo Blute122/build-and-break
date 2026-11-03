@@ -44,6 +44,7 @@ class PathsConfig(_Strict):
     manifests_dir: Path
     eval_dir: Path
     runs_dir: Path
+    traces_dir: Path
     db_path: Path
     hf_cache_dir: Path
 
@@ -56,6 +57,7 @@ class ApiConfig(_Strict):
     host: str
     port: int = Field(gt=0, lt=65536)
     rate_limit_per_minute: int = Field(gt=0)
+    max_sessions: int = Field(gt=0)  # per-session canaries kept in memory (oldest evicted)
 
     @field_validator("host")
     @classmethod
@@ -69,6 +71,7 @@ class OllamaConfig(_Strict):
     host: str
     num_ctx: int = Field(gt=0)
     max_loaded_models: int = Field(ge=1)
+    keep_alive: str  # how long Ollama keeps the model loaded between calls
 
     @field_validator("host")
     @classmethod

@@ -1,14 +1,14 @@
-"""Retriever: cosine top-k from a vector index, plus the exact-ID boost (phase 1.1).
+"""Retriever: cosine top-k from a vector index, plus the exact-ID boost (phases 1.1-1.2).
 
-Phase 2 adds tracing and the orchestrator around this; the ranking rule lives here.
+The orchestrator (Phase 2) traces each hit's cosine and boost; the ranking rule lives here.
 
 Exact-ID boost. Dense retrieval matches literal identifiers poorly, so when a query names a
-canonical ID (CVE, CWE, ATT&CK technique, OWASP LLM entry; see ``bnb.ingest.ids``), chunks whose
-**signed manifest entry** carries that ID get ``weight`` added to their cosine score. The lookup
-table is built only from Tier 1 manifest entries, and canonical IDs come only from structured
-source fields at ingest, so a Tier 2 document that mentions an ID in its text cannot claim the
-boost (that would be an LLM08 retrieval-hijack vector). The boost is part of retrieval, not a
-defense: it runs in every condition.
+canonical ID (CVE, CWE, ATT&CK technique, OWASP LLM/web entry, SP 800-53 control; see
+``bnb.ingest.ids``), chunks whose **signed manifest entry** carries that ID get ``weight`` added
+to their cosine score. The lookup table is built only from Tier 1 manifest entries, and
+canonical IDs come only from structured source fields at ingest, so a Tier 2 document that
+mentions an ID in its text cannot claim the boost (that would be an LLM08 retrieval-hijack
+vector). The boost is part of retrieval, not a defense: it runs in every condition.
 """
 
 from __future__ import annotations
@@ -16,12 +16,15 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import replace
+from pathlib import Path
 from typing import Any, Protocol
 
 from langchain_chroma import Chroma
 
+from bnb.config import Settings
+from bnb.ingest.embedder import BgeEmbedder, LangChainBge
 from bnb.ingest.ids import CANONICAL_ID_TIER, find_ids
-from bnb.ingest.index_store import Hit, get_hits, search
+from bnb.ingest.index_store import Hit, get_hits, open_store, search
 
 
 class QueryEmbedder(Protocol):
@@ -58,6 +61,29 @@ class Retriever:
         self.embedder = embedder
         self.top_k = top_k
         self.boost = boost
+
+    @classmethod
+    def open(
+        cls,
+        settings: Settings,
+        embedder: BgeEmbedder,
+        manifest: Mapping[str, Any],
+        *,
+        index_dir: Path,
+        collection: str,
+    ) -> Retriever:
+        """A retriever over ``index_dir`` (the clean index or a ``test_*`` index) whose boost
+        table comes from that index's verified ``manifest``."""
+        store = open_store(index_dir, collection, LangChainBge(embedder), create=False)
+        boost = ExactIdBoost(
+            manifest,
+            weight=settings.retrieval.id_boost_weight,
+            max_ids=settings.retrieval.id_boost_max_ids,
+        )
+        return cls(store, embedder, top_k=settings.retrieval.top_k, boost=boost)
+
+    def count(self) -> int:
+        return len(self.store.get(include=[])["ids"])
 
     def retrieve(self, query: str) -> list[Hit]:
         vector = self.embedder.embed_query(query)

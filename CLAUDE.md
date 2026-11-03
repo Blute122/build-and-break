@@ -217,7 +217,8 @@ build-and-break/
 ├── data/          raw/ processed/ indexes/{clean,test_*}/ manifests/ eval/{cybermetric,benign,attacks}/ runs/
 │                  authored/{tier2,restricted}/ (team-written, committed)  SOURCES.md  sources.lock.json
 ├── scripts/       (Python CLI entry points: check_env, download_sources, select_cves, build_index, sanity_recall,
-│                   lock_hashes, run_attacks, run_benchmark, run_experiments, export_report, demo)
+│                   lock_hashes, measure_latency, estimate_compute, run_attacks, run_benchmark, run_experiments,
+│                   export_report, demo)
 ├── tests/         (unit + integration; mirrors src/)
 └── docs/          DECISIONS.md  SECURITY.md  DEMO.md  results/
 ```

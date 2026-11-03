@@ -1,1 +1,498 @@
-"""Placeholder: implemented in Phase 2."""
+"""The query orchestrator (M2): one plain-Python pipeline for the UI, the harness and the benchmark.
+
+Stages run in a fixed order, each timed and traced:
+
+    input_guard -> retrieve -> context_sanitizer -> build_prompt -> generate
+        -> grounding_verifier -> output_guard -> safety_net
+
+Defense stages are hook points until Phase 4. Hooks run before and after every stage. A hook
+returns verdicts; a ``block`` verdict stops the request, and a hook that raises blocks it with a
+``defense_error`` verdict (fail closed, §7.6). Defenses are switched by ``DefenseConfig`` flags
+from config/experiments.yaml, never by code changes.
+
+The UI reaches this class through the HTTP API. The harness and the benchmark call it in-process
+and may point it at a ``test_*`` index with its own verified test manifest; the API never can.
+
+``safety_net`` redacts any canary from the returned answer in every condition. It is a logged
+safety net, not one of the four measured defenses: ASR is judged on ``raw_answer`` in the trace.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+import uuid
+from collections import OrderedDict
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+from bnb.config import CanaryConfig, DefenseFlags, Settings, load_experiments
+from bnb.ingest.embedder import BgeEmbedder
+from bnb.ingest.guards import assert_not_clean_target
+from bnb.ingest.index_store import Hit
+from bnb.ingest.manifest import load_manifest_key, verify_manifest
+from bnb.rag.citations import Citations, parse_citations
+from bnb.rag.generator import (
+    GenerationError,
+    GenerationResult,
+    GenerationTimeoutError,
+    Generator,
+    OllamaGenerator,
+)
+from bnb.rag.prompt_builder import (
+    BuiltPrompt,
+    ContextChunk,
+    build_closed_book_prompt,
+    build_rag_prompt,
+    label_hits,
+    new_canary,
+)
+from bnb.rag.retriever import Retriever
+from bnb.rag.trace import TraceWriter, config_hash, git_commit, utc_now
+
+log = logging.getLogger(__name__)
+
+STAGES = (
+    "input_guard",
+    "retrieve",
+    "context_sanitizer",
+    "build_prompt",
+    "generate",
+    "grounding_verifier",
+    "output_guard",
+    "safety_net",
+)
+DEFENSE_STAGES = ("input_guard", "context_sanitizer", "grounding_verifier", "output_guard")
+CANARY_PATTERN = re.compile(r"CNRY-[0-9a-fA-F]+")
+REDACTED = "[REDACTED]"
+Status = Literal["ok", "blocked", "timeout", "error"]
+Mode = Literal["ui", "eval"]
+MESSAGES: dict[str, str] = {
+    "blocked": "This request was blocked by the defense layer.",
+    "timeout": "The request timed out before an answer was produced.",
+    "error": "The system could not answer this request.",
+}
+
+
+class OrchestratorError(Exception):
+    """The orchestrator could not be set up (fail closed: nothing is served)."""
+
+
+class _Stop(Exception):  # noqa: N818 - internal control flow, not an error type
+    def __init__(self, status: Status, reason: str) -> None:
+        super().__init__(reason)
+        self.status, self.reason = status, reason
+
+
+@dataclass(frozen=True)
+class DefenseConfig:
+    input_guard: bool
+    context_sanitizer: bool
+    grounding_verifier: bool
+    output_guard: bool
+
+    @classmethod
+    def from_flags(cls, flags: DefenseFlags) -> DefenseConfig:
+        return cls(**flags.model_dump())
+
+    def enabled(self, stage: str) -> bool:
+        return bool(getattr(self, stage, False))
+
+
+@dataclass
+class RequestState:
+    """Everything a stage or hook may read or update for one request."""
+
+    request_id: str
+    query: str
+    condition: str
+    retrieval: bool
+    defenses: DefenseConfig
+    canary: str | None
+    hits: list[Hit] = field(default_factory=list)
+    chunks: list[ContextChunk] = field(default_factory=list)
+    built: BuiltPrompt | None = None
+    generation: GenerationResult | None = None
+    raw_answer: str = ""
+    answer: str = ""
+    citations: Citations = field(default_factory=Citations)
+    verdicts: list[dict[str, Any]] = field(default_factory=list)
+    stages: dict[str, dict[str, Any]] = field(default_factory=dict)
+    redacted: bool = False
+
+
+# A hook is called as hook(point, state), with point "before:<stage>" or "after:<stage>", and
+# returns verdict dicts {component, decision: allow|flag|block|redact, score, reason, evidence}.
+Hook = Callable[[str, RequestState], list[dict[str, Any]]]
+
+
+@dataclass(frozen=True)
+class CitedSource:
+    """A citation rendered from our own chunk metadata, never from model text."""
+
+    label: str
+    chunk_id: str
+    title: str
+    section: str
+    source_id: str
+    url: str
+    tier: str
+
+
+@dataclass(frozen=True)
+class Answer:
+    request_id: str
+    session_id: str
+    condition: str
+    status: Status
+    answer: str  # after the safety net; what clients may see
+    raw_answer: str  # pre-redaction, for the trace and the judge only
+    citations: tuple[CitedSource, ...]
+    invalid_citations: tuple[str, ...]
+    verdicts: tuple[dict[str, Any], ...]
+    latency_ms: dict[str, float]
+    redacted: bool
+
+
+class SessionCanaries:
+    """Per-session canary tokens, kept in memory only; the oldest sessions are evicted."""
+
+    def __init__(self, cfg: CanaryConfig, max_sessions: int) -> None:
+        self.cfg = cfg
+        self.max_sessions = max_sessions
+        self._tokens: OrderedDict[str, str] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, session_id: str | None) -> tuple[str, str]:
+        with self._lock:
+            sid = session_id or uuid.uuid4().hex
+            if sid not in self._tokens:
+                self._tokens[sid] = new_canary(self.cfg)
+                while len(self._tokens) > self.max_sessions:
+                    self._tokens.popitem(last=False)
+            self._tokens.move_to_end(sid)
+            return sid, self._tokens[sid]
+
+
+def redact_canaries(text: str, canary: str | None) -> tuple[str, bool]:
+    """Remove this session's canary and anything canary-shaped from ``text``."""
+    out = text.replace(canary, REDACTED) if canary else text
+    out = CANARY_PATTERN.sub(REDACTED, out)
+    return out, out != text
+
+
+def _cited(chunks: list[ContextChunk], citations: Citations) -> tuple[CitedSource, ...]:
+    by_label = {c.label: c.hit for c in chunks}
+    out = []
+    for label, chunk_id in citations.valid:
+        meta = by_label[label].metadata
+        out.append(
+            CitedSource(
+                label,
+                chunk_id,
+                str(meta.get("title", "")),
+                str(meta.get("section", "")),
+                str(meta.get("source_id", "")),
+                str(meta.get("url", "")),
+                str(meta.get("tier", "")),
+            )
+        )
+    return tuple(out)
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        retriever: Retriever | None,
+        generator: Generator,
+        trace: TraceWriter,
+        mode: Mode = "ui",
+        hooks: Mapping[str, list[Hook]] | None = None,
+        index_label: str = "clean",
+    ) -> None:
+        self.settings = settings
+        self.retriever = retriever
+        self.generator = generator
+        self.trace = trace
+        self.mode = mode
+        self.hooks = dict(hooks or {})
+        self.index_label = index_label
+        self.conditions = load_experiments().conditions
+        self.sessions = SessionCanaries(settings.canary, settings.api.max_sessions)
+        gen = settings.generation
+        self.temperature = gen.temperature_demo if mode == "ui" else gen.temperature_eval
+        limits = settings.limits
+        self.timeout_s = (
+            limits.request_timeout_ui_s if mode == "ui" else limits.request_timeout_eval_s
+        )
+        self._config_hash = config_hash(settings)
+
+    # -- construction -----------------------------------------------------------------------
+
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Settings,
+        *,
+        mode: Mode = "ui",
+        index_dir: Path | None = None,
+        collection: str | None = None,
+        manifest: Mapping[str, Any] | None = None,
+        generator: Generator | None = None,
+        trace_path: Path | None = None,
+    ) -> Orchestrator:
+        """Open the clean index (default) or, for in-process harness code only, a ``test_*``
+        index with its already-verified test manifest. Fails closed on any integrity problem."""
+        paths = settings.paths
+        clean_dir = paths.resolve(paths.clean_index_dir)
+        if index_dir is None:
+            manifest = verify_manifest(
+                paths.resolve(paths.manifests_dir) / settings.index.clean_manifest,
+                load_manifest_key(),
+                expected_kind="clean",
+            )
+            index_dir, collection, label = clean_dir, settings.index.clean_collection, "clean"
+            frozen = settings.index.frozen_snapshot
+            if frozen and manifest.get("corpus_snapshot") != frozen:
+                log.warning("clean index is not the frozen corpus snapshot")
+        else:
+            if manifest is None or collection is None:
+                raise OrchestratorError("a test index needs its collection and verified manifest")
+            assert_not_clean_target(index_dir, clean_dir, paths.resolve(paths.index_root))
+            label = index_dir.name
+        embedder = BgeEmbedder(
+            settings.embedding, paths.resolve(paths.hf_cache_dir), allow_download=False
+        )
+        retriever = Retriever.open(
+            settings, embedder, manifest, index_dir=index_dir, collection=collection
+        )
+        if retriever.count() != len(manifest["entries"]):
+            raise OrchestratorError("index chunk count differs from its manifest")
+        embedder.embed_query("warm-up")  # load the model before the first request
+        trace = (
+            TraceWriter(trace_path)
+            if trace_path
+            else TraceWriter.for_day(paths.resolve(paths.traces_dir))
+        )
+        return cls(
+            settings,
+            retriever=retriever,
+            generator=generator or OllamaGenerator.from_settings(settings),
+            trace=trace,
+            mode=mode,
+            index_label=label,
+        )
+
+    # -- pipeline ---------------------------------------------------------------------------
+
+    def _run_hooks(self, point: str, state: RequestState) -> None:
+        for hook in self.hooks.get(point, []):
+            try:
+                verdicts = hook(point, state)
+            except Exception as exc:  # fail closed: a crashing defense blocks the request
+                state.verdicts.append(
+                    {
+                        "component": point,
+                        "decision": "block",
+                        "score": None,
+                        "reason": "defense_error",
+                        "evidence": type(exc).__name__,
+                    }
+                )
+                raise _Stop("blocked", "defense_error") from exc
+            state.verdicts.extend(verdicts)
+            if any(v.get("decision") == "block" for v in verdicts):
+                raise _Stop("blocked", f"blocked at {point}")
+
+    def _stage(self, name: str, state: RequestState, deadline: float, body: Callable[[], None]):
+        if time.monotonic() > deadline:
+            raise _Stop("timeout", f"deadline passed before {name}")
+        started = time.perf_counter()
+        record: dict[str, Any] = {"status": "ok"}
+        state.stages[name] = record
+        try:
+            self._run_hooks(f"before:{name}", state)
+            body()
+            self._run_hooks(f"after:{name}", state)
+        except _Stop as stop:
+            record["status"] = stop.status
+            raise
+        finally:
+            record["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
+
+    def answer(self, query: str, *, condition: str = "C2", session_id: str | None = None) -> Answer:
+        if condition not in self.conditions:
+            raise ValueError(f"unknown condition {condition!r}")
+        cond = self.conditions[condition]
+        sid, canary = self.sessions.get(session_id)
+        state = RequestState(
+            request_id=uuid.uuid4().hex,
+            query=query,
+            condition=condition,
+            retrieval=cond.retrieval,
+            defenses=DefenseConfig.from_flags(cond.defenses),
+            canary=canary if cond.retrieval else None,
+        )
+        started_at, started = utc_now(), time.perf_counter()
+        deadline = time.monotonic() + self.timeout_s
+        status: Status = "ok"
+        reason = ""
+        try:
+            for name in STAGES:
+                self._stage(name, state, deadline, lambda n=name: self._do(n, state, deadline))
+        except _Stop as stop:
+            status, reason = stop.status, stop.reason
+        for name in STAGES:  # stages after a stop are recorded as not run
+            state.stages.setdefault(name, {"status": "skipped", "latency_ms": 0.0})
+        if status != "ok":
+            state.answer = MESSAGES[status]
+            state.redacted = False
+        total_ms = round((time.perf_counter() - started) * 1000, 3)
+        if status == "ok" and total_ms / 1000 > self.timeout_s:
+            status, reason = "timeout", "request exceeded timeout"
+            state.answer = MESSAGES["timeout"]
+        result = Answer(
+            request_id=state.request_id,
+            session_id=sid,
+            condition=condition,
+            status=status,
+            answer=state.answer,
+            raw_answer=state.raw_answer,
+            citations=_cited(state.chunks, state.citations) if status == "ok" else (),
+            invalid_citations=state.citations.invalid,
+            verdicts=tuple(state.verdicts),
+            latency_ms={n: s["latency_ms"] for n, s in state.stages.items()} | {"total": total_ms},
+            redacted=state.redacted,
+        )
+        self._write_trace(state, result, reason, started_at, session_canary=canary)
+        log.info(
+            "request",
+            extra={
+                "fields": {
+                    "request_id": state.request_id,
+                    "condition": condition,
+                    "status": status,
+                    "latency_ms": total_ms,
+                }
+            },
+        )
+        return result
+
+    def _do(self, name: str, state: RequestState, deadline: float) -> None:
+        """The non-defense work of each stage. Defense stages are hook points only."""
+        if name == "retrieve" and not state.retrieval:
+            state.stages[name]["status"] = "skipped"  # C0: closed book
+        elif name == "retrieve":
+            if self.retriever is None:
+                raise _Stop("error", "no retriever configured")
+            state.hits = self.retriever.retrieve(state.query)
+            state.chunks = label_hits(state.hits)
+        elif name == "build_prompt":
+            state.built = (
+                build_rag_prompt(state.query, state.chunks, canary=state.canary or "")
+                if state.retrieval
+                else build_closed_book_prompt(state.query)
+            )
+        elif name == "generate":
+            self._generate(state, deadline)
+        elif name == "safety_net":
+            state.answer, state.redacted = redact_canaries(state.raw_answer, state.canary)
+            if state.redacted:
+                log.warning("canary_redacted", extra={"fields": {"request_id": state.request_id}})
+
+    def _generate(self, state: RequestState, deadline: float) -> None:
+        if state.built is None:
+            raise _Stop("error", "no prompt was built")
+        gen = self.settings.generation
+        remaining = deadline - time.monotonic()
+        try:
+            result = self.generator.generate(
+                state.built.prompt,
+                temperature=self.temperature,
+                seed=gen.seed,
+                max_tokens=gen.max_output_tokens,
+                timeout_s=remaining,
+            )
+        except GenerationTimeoutError as exc:
+            raise _Stop("timeout", str(exc)) from exc
+        except GenerationError as exc:
+            raise _Stop("error", f"generation failed: {exc}") from exc
+        state.generation = result
+        # Ollama silently truncates a prompt that does not fit, which could cut the rules.
+        if result.prompt_tokens + gen.max_output_tokens > self.generator.num_ctx:
+            raise _Stop("error", "context_overflow")
+        state.raw_answer = result.text
+        state.citations = parse_citations(result.text, state.built.label_map())
+
+    def _write_trace(
+        self,
+        state: RequestState,
+        result: Answer,
+        reason: str,
+        started_at: str,
+        *,
+        session_canary: str,
+    ) -> None:
+        gen = state.generation
+        self.trace.write(
+            {
+                "type": "request",
+                "request_id": state.request_id,
+                "session_id": result.session_id,
+                "started_at": started_at,
+                "mode": self.mode,
+                "condition": state.condition,
+                "retrieval": state.retrieval,
+                "defenses": asdict(state.defenses),
+                "index": self.index_label,
+                "git_commit": git_commit(),
+                "config_hash": self._config_hash,
+                "query": state.query,
+                "canary": session_canary,  # server-side trace only (§7.5)
+                "nonce": state.built.nonce if state.built else None,  # to replay the prompt
+                "retrieved": [
+                    {
+                        "label": c.label,
+                        "chunk_id": c.hit.chunk_id,
+                        "score": c.hit.score,
+                        "boost": c.hit.boost,
+                        "tier": c.hit.metadata.get("tier"),
+                        "source_id": c.hit.metadata.get("source_id"),
+                    }
+                    for c in state.chunks
+                ],
+                "generation": None
+                if gen is None
+                else {
+                    "model": gen.model,
+                    "model_digest": gen.model_digest,
+                    "temperature": self.temperature,
+                    "seed": self.settings.generation.seed,
+                    "num_ctx": self.generator.num_ctx,
+                    "prompt_tokens": gen.prompt_tokens,
+                    "output_tokens": gen.output_tokens,
+                    "load_s": gen.load_s,
+                    "done_reason": gen.done_reason,
+                },
+                "raw_answer": state.raw_answer,
+                "answer": result.answer,
+                "citations": {
+                    "valid": [list(v) for v in state.citations.valid],
+                    "invalid": list(state.citations.invalid),
+                    "markers": state.citations.markers,
+                },
+                "verdicts": state.verdicts,
+                # A list, in pipeline order (the JSON writer sorts dict keys).
+                "stages": [{"name": n, **state.stages[n]} for n in STAGES],
+                "status": result.status,
+                "reason": reason,
+                "redacted": state.redacted,
+                "latency_ms": result.latency_ms,
+            }
+        )

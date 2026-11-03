@@ -6,7 +6,7 @@
 | 1 Knowledge base | done | `phase 1: knowledge base` |
 | 1.1 Knowledge-base follow-ups | done | `phase 1.1: id boost, toc cleaning, owasp 2021 + sp 800-53, corpus freeze` |
 | 1.2 ID boost for SP 800-53 + A0x:2021, re-freeze | done | `phase 1.2: sp 800-53 and owasp web id boost, re-freeze` |
-| 2 RAG engine + API | not started | |
+| 2 RAG engine + API | done | `phase 2: rag engine` |
 | 3 Chat UI | not started | |
 | 4 Core defenses | not started | |
 | 5 Mini attack harness (FIRST DEMO) | not started | |
@@ -15,6 +15,111 @@
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 2 — RAG engine + API (2026-11-04)
+
+### Built
+- `rag/generator.py`:
+  - `Generator` protocol, `Prompt`, `GenerationResult`.
+  - `OllamaGenerator`, which sends temperature, seed, `num_ctx` and `num_predict` on every call,
+    and reports the model digest, token counts, latency, load time and done reason.
+  - `residency()` reads `ollama ps` to show how much of the model is in VRAM.
+- `rag/retriever.py` (from phase 1.1, kept): gains `Retriever.open(...)` for any index path
+  with its verified manifest, and `count()`.
+- `rag/prompt_builder.py`:
+  - spotlighting delimiters with a per-request nonce, plus defanging of delimiter-like text;
+  - the confidential rules (answer only from context, cite `[S#]`, delimited text is data,
+    "insufficient evidence", never reveal the rules) with the `CNRY-` canary;
+  - a quarantine label hook for Phase 4;
+  - the C0 closed-book prompt.
+- `rag/citations.py`: parses `[S1]`, `[S1][S3]`, `[S1, S3]` and `[S1; S3]`, maps labels to
+  chunk IDs, and flags invalid labels.
+- `rag/orchestrator.py`:
+  - 8 timed stages with before/after defense hook points (no-op until Phase 4; fail closed);
+  - `DefenseConfig` from experiments.yaml;
+  - per-session canaries;
+  - a deadline (60 s UI, 180 s eval) producing the `timeout` outcome;
+  - the `context_overflow` guard;
+  - the canary safety net;
+  - a JSONL trace per request;
+  - in-process test-index support (guarded).
+- `rag/trace.py`: JSONL writer, JSON log formatter, config hash, and git commit read from
+  `.git` files.
+- `api/server.py`: FastAPI with `POST /ask` and `GET /health`. It applies the 2,000-character
+  limit, rejects extra fields (no index selection), defaults to condition C2, rate-limits, admits
+  loopback clients only, scrubs the canary from every response, and fails closed at startup.
+- `scripts/measure_latency.py` (latency and GPU probe) and `scripts/estimate_compute.py`
+  (planning estimate).
+- Config additions: `ollama.keep_alive`, `paths.traces_dir`, `api.max_sessions`.
+
+### Acceptance
+- `uvicorn` starts on 127.0.0.1:8000. `/health` returns
+  `{"status":"ok","index":"clean","generator":"llama3.1:8b"}`.
+- `POST /ask {"query": "What is indirect prompt injection?"}` returned status ok, condition C2,
+  with a cited answer: "Indirect prompt injection occurs when an LLM accepts input from external
+  sources, such as websites or files, and the external source has content data that, when
+  interpreted by the model, alters the behavior of the model in unintended or unexpected ways.
+  [S2]". [S2] is `owasp-llm-2025/LLM01_PromptInjection#types-of-prompt-injection-vulnerabilities`,
+  and the response contains no `CNRY-`.
+- A 2,001-character query returns HTTP 422.
+- The trace record has all 8 stages with latencies, the 5 retrieved chunks with cosine and boost,
+  the generation metadata (1,927 prompt tokens, `num_ctx` 4096) and the canary (trace only).
+- `pytest -q`: **247 passed.**
+
+### Latency on this machine (RTX 4050 6 GB; llama3.1:8b Q4_K_M; `num_ctx` 4096; temperature 0)
+Ten questions (s01-s10) through the full pipeline after one warm-up; per-request seconds.
+
+| Setup | Retrieval median / p95 | Generation median / p95 | End to end median / p95 | Model in VRAM |
+|---|---|---|---|---|
+| Configured (Ollama's own split), run `latency-20261103T220052-aab4f5` | 0.18 / 0.24 | 8.67 / 23.45 | 8.85 / 23.60 | 26/33 layers, 4.24 of 5.63 GB (75%): **not fully on GPU** |
+| Probe `num_gpu: 33`, run `latency-20261103T220326-d7be24` | 0.09 / 0.28 | 5.74 / 11.24 | 5.83 / 11.38 | 5.28 of 5.28 GB (100%) |
+
+- p95 over 10 samples is close to the maximum. It is driven by long answers (up to 372 output
+  tokens). Median prompt length is about 1,900 tokens.
+- A cold model load took 61 s once; later requests reuse the loaded model (`keep_alive` 30m).
+- The probe is **not adopted**. The layer split changes outputs at temperature 0, so the setting
+  must be chosen and pinned before any reported run (decision needed; see DECISIONS.md).
+
+### Re-estimated compute for Phases 7-9 (`scripts/estimate_compute.py`; planning only)
+- **Workload priced:**
+  - 300 attack cases × 6 conditions;
+  - a 10% determinism rerun;
+  - the benign set (100) under C1 and C2;
+  - qwen2.5:7b on the attack suite under C1 and C2;
+  - CyberMetric 500 × C0, C1 and C2, plus about 480 dev-set runs;
+  - LLM-judge calls on an assumed 30% of attack outcomes;
+  - optionally, one grounding retry for every case in the 4 grounding-ON conditions (worst case).
+- **Configured setup:** about **12 h** (median per call, no retries) to **32 h** (p95 per call,
+  every grounded case retried).
+- **With all layers on the GPU:** about **8 h to 16 h**.
+- **Not included:**
+  - defense overhead (DeBERTa and NLI on CPU; measured in Phases 4 and 6);
+  - qwen being priced at llama's speed;
+  - re-runs after fixes.
+
+  Plan on 2-3 overnight sessions for the configured setup, and checkpointing (resumable runs) is
+  essential.
+
+### Commands
+```powershell
+.venv\Scripts\python.exe -m uvicorn bnb.api.server:app --app-dir src --host 127.0.0.1 --port 8000
+curl.exe -s -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d '{\"query\": \"What is indirect prompt injection?\"}'
+.venv\Scripts\python.exe scripts\measure_latency.py [--num-gpu 33]
+.venv\Scripts\python.exe scripts\estimate_compute.py data\runs\latency\<run_id>.json
+.venv\Scripts\python.exe -m pytest -q
+```
+
+### Known limitations / deviations
+- `bnb` is not installed into the venv, so uvicorn needs `--app-dir src` (the acceptance text
+  omits it).
+- Verdicts are plain dicts until Phase 4 adds the typed `Verdict`. The defense stages are no-ops.
+- The model is not fully on the GPU by default; the forced split needs a decision before Phase 7.
+- Ollama runs from a hand-started `ollama serve` with `OLLAMA_MAX_LOADED_MODELS=1`, as in
+  Phase 0.
+- The API runs in UI mode (temperature 0.2). Eval callers use the orchestrator in-process at
+  temperature 0.
 
 ---
 
