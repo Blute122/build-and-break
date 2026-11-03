@@ -25,6 +25,18 @@ sources:
       - LLM09_Misinformation.md
       - LLM10_UnboundedConsumption.md
     max_bytes: 1048576
+    # Exact-ID boost: the entry ID of each allow-listed file (structured metadata, not text).
+    canonical_ids:
+      LLM01_PromptInjection.md: "LLM01:2025"
+      LLM02_SensitiveInformationDisclosure.md: "LLM02:2025"
+      LLM03_SupplyChain.md: "LLM03:2025"
+      LLM04_DataModelPoisoning.md: "LLM04:2025"
+      LLM05_ImproperOutputHandling.md: "LLM05:2025"
+      LLM06_ExcessiveAgency.md: "LLM06:2025"
+      LLM07_SystemPromptLeakage.md: "LLM07:2025"
+      LLM08_VectorAndEmbeddingWeaknesses.md: "LLM08:2025"
+      LLM09_Misinformation.md: "LLM09:2025"
+      LLM10_UnboundedConsumption.md: "LLM10:2025"
 
   mitre-attack-enterprise:
     title: MITRE ATT&CK Enterprise (STIX 2.1), v20.0
@@ -72,6 +84,40 @@ sources:
     max_bytes: 2097152
     # NVD public rate limit without an API key: 5 requests per rolling 30 s window.
     min_interval_s: 6.5
+
+  owasp-top10-2021:
+    title: OWASP Top 10 (web application security risks), 2021
+    tier: tier1
+    kind: markdown
+    licence: CC BY-SA 4.0
+    homepage: https://owasp.org/Top10/
+    # Pinned to a commit of github.com/OWASP/Top10 so the files cannot change under us.
+    base_url: https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/  # pragma: allowlist secret
+    files:
+      - A01_2021-Broken_Access_Control.md
+      - A02_2021-Cryptographic_Failures.md
+      - A03_2021-Injection.md
+      - A04_2021-Insecure_Design.md
+      - A05_2021-Security_Misconfiguration.md
+      - A06_2021-Vulnerable_and_Outdated_Components.md
+      - A07_2021-Identification_and_Authentication_Failures.md
+      - A08_2021-Software_and_Data_Integrity_Failures.md
+      - A09_2021-Security_Logging_and_Monitoring_Failures.md
+      - A10_2021-Server-Side_Request_Forgery_(SSRF).md
+    max_bytes: 1048576
+
+  nist-sp800-53r5:
+    title: NIST SP 800-53 Rev. 5 (release 5.2.0) controls, families AC, AU, IA, SC and SI (OSCAL)
+    tier: tier1
+    kind: oscal
+    licence: Public domain (U.S. Government work)
+    homepage: https://github.com/usnistgov/oscal-content
+    # NIST's machine-readable catalog, pinned to the oscal-content release tag v1.6.0.
+    base_url: https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/
+    files:
+      - NIST_SP-800-53_rev5_catalog-min.json
+    families: [ac, au, ia, sc, si]
+    max_bytes: 16777216   # 16 MiB; the file is ~4.9 MB
 
   community-notes:
     title: Community notes (hand-written by the team; benign)

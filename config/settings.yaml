@@ -35,6 +35,10 @@ generation:
 retrieval:
   similarity: cosine
   top_k: 5
+  # Exact-ID boost: Tier 1 chunks whose signed canonical ID (CVE/CWE/ATT&CK/OWASP LLM) is
+  # named in the query get this added to their cosine score. Initial value; DEV-only tuning.
+  id_boost_weight: 0.1
+  id_boost_max_ids: 5
 
 chunking:
   max_tokens: 510        # measured with the embedding model's (bge) tokenizer
@@ -54,6 +58,9 @@ embedding:
 index:
   clean_collection: bnb_clean
   clean_manifest: clean_manifest.json
+  # Corpus frozen in phase 1.1 (sources + chunk IDs + manifest entries; see docs/DECISIONS.md).
+  # build_index.py warns if the built corpus differs. Do not change without recording why.
+  frozen_snapshot: c8ff3dd878138141fa1ba295e7c677f1f984c0cec7001a8c0bf522cecb58430e  # pragma: allowlist secret
 
 models:
   injection_classifier:
@@ -97,4 +104,4 @@ ingest:
   max_file_bytes: 52428800   # 50 MiB; config/sources.yaml can set a per-source cap
   max_pdf_pages: 600
   # Sections that are only link lists; dropped by the cleaner.
-  drop_sections: [Reference Links, Related Frameworks and Taxonomies]
+  drop_sections: [Reference Links, Related Frameworks and Taxonomies, References]

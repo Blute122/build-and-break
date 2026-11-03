@@ -9,14 +9,14 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
 from bs4 import BeautifulSoup
 
 from bnb.config import REPO_ROOT
-from bnb.ingest import cleaner
+from bnb.ingest import cleaner, ids
 from bnb.ingest.cwe import parse_top25_table, weakness_sections
 from bnb.ingest.sources import SourceSpec, sha256_file
 
@@ -40,6 +40,9 @@ class Document:
     url: str
     date: str  # retrieval date for downloads, authoring date for team-written docs
     sections: tuple[Section, ...] = field(default_factory=tuple)
+    # Exact-ID boost key. Set only from a structured field of a Tier 1 source record (ids.py),
+    # never from text; "" for everything else.
+    canonical_id: str = ""
 
 
 def check_size(path: Path, max_bytes: int) -> None:
@@ -95,7 +98,11 @@ def markdown_sections(text: str) -> tuple[str, list[Section]]:
     return title, sections
 
 
-def load_markdown(path: Path, spec: SourceSpec, *, url: str, date: str, max_bytes: int) -> Document:
+def load_markdown(
+    path: Path, spec: SourceSpec, *, url: str, date: str, max_bytes: int, canonical_id: str = ""
+) -> Document:
+    """``canonical_id`` comes from the allow-list (config/sources.yaml), never from the file:
+    front matter cannot set it."""
     check_size(path, max_bytes)
     meta, body = split_front_matter(path.read_text(encoding="utf-8"))
     title, sections = markdown_sections(body)
@@ -103,10 +110,14 @@ def load_markdown(path: Path, spec: SourceSpec, *, url: str, date: str, max_byte
         doc_id=f"{spec.source_id}/{path.stem}",
         source_id=spec.source_id,
         tier=spec.tier,
-        title=str(meta.get("title") or title or path.stem),
+        title=cleaner.clean_heading(str(meta.get("title") or title or path.stem)),
         url=url,
         date=str(meta.get("date") or date),
-        sections=tuple(Section(s.title, cleaner.clean_markdown(s.text)) for s in sections),
+        sections=tuple(
+            Section(cleaner.clean_heading(s.title), cleaner.clean_markdown(s.text))
+            for s in sections
+        ),
+        canonical_id=ids.validate(canonical_id) if canonical_id else "",
     )
 
 
@@ -123,6 +134,7 @@ def html_to_text(html: str) -> str:
 
 # --- PDF ----------------------------------------------------------------------------------------
 
+PDF_FRONT_MATTER = "Front matter"
 PDF_NUMBERED = re.compile(r"^(\d+(?:\.\d+)*)\.?\s+([A-Z][^.]{3,90})$")
 PDF_APPENDIX = re.compile(r"^Appendix ([A-Z])\.\s+(.{3,90})$")
 CSF_FUNCTION = re.compile(r"^([A-Z]{4,})\s+\(([A-Z]{2})\):")
@@ -191,10 +203,12 @@ def load_pdf(
     if len(reader.pages) > max_pages:
         raise LoaderError(f"{path.name}: {len(reader.pages)} pages exceeds cap {max_pages}")
     pages = [(page.extract_text() or "") for page in reader.pages]
-    pages = [cleaner.fix_csf_ids(p) for p in cleaner.strip_repeated_lines(pages)]
+    pages = [
+        cleaner.fix_csf_ids(cleaner.strip_toc_lines(p)) for p in cleaner.strip_repeated_lines(pages)
+    ]
 
     sections: list[Section] = []
-    current, buf = "Front matter", []
+    current, buf = PDF_FRONT_MATTER, []
     heading_of = PdfHeadings()
     for page in pages:
         for line in page.splitlines():
@@ -207,6 +221,10 @@ def load_pdf(
                 buf.append(line)
     if buf:
         sections.append(Section(current, cleaner.normalise_whitespace("\n".join(buf))))
+    if sections and sections[0].title == PDF_FRONT_MATTER:
+        blocks = cleaner.front_matter_blocks(sections[0].text)
+        if blocks is not None:
+            sections[:1] = [Section(t, body) for t, body in blocks]
     title = spec.title
     return Document(
         f"{spec.source_id}/{path.stem}",
@@ -259,6 +277,7 @@ def load_stix(path: Path, spec: SourceSpec, *, date: str, max_bytes: int) -> lis
                 url,
                 date,
                 tuple(sections),
+                canonical_id=ids.validate(tid),  # STIX external_references[mitre-attack]
             )
         )
     for mit in data.get_mitigations(remove_revoked_deprecated=True):
@@ -303,6 +322,8 @@ def load_cwe(folder: Path, spec: SourceSpec, *, date: str, max_bytes: int) -> li
         path = folder / f"CWE-{entry.cwe_id}.json"
         check_size(path, max_bytes)
         record = json.loads(path.read_text(encoding="utf-8"))["Weaknesses"][0]
+        if str(record.get("ID")) != entry.cwe_id:
+            raise LoaderError(f"{path.name}: record ID {record.get('ID')!r} != CWE-{entry.cwe_id}")
         sections = tuple(
             Section(title, cleaner.clean_cwe_text(text))
             for title, text in weakness_sections(record)
@@ -316,6 +337,7 @@ def load_cwe(folder: Path, spec: SourceSpec, *, date: str, max_bytes: int) -> li
                 f"https://cwe.mitre.org/data/definitions/{entry.cwe_id}.html",
                 date,
                 sections,
+                canonical_id=ids.validate(f"CWE-{record['ID']}"),  # CWE API record ID
             )
         )
     return docs
@@ -372,8 +394,137 @@ def load_nvd(
                 f"https://nvd.nist.gov/vuln/detail/{cve['id']}",
                 dates[path],
                 (Section("Description", nvd_text(cve)),),
+                canonical_id=ids.validate(cve["id"]),  # NVD record cve.id
             )
         )
+    return docs
+
+
+# --- OSCAL (NIST SP 800-53) ---------------------------------------------------------------------
+
+OSCAL_INSERT = re.compile(r"\{\{\s*insert:\s*param,\s*([A-Za-z0-9_.\-]+)\s*\}\}")
+OSCAL_MAX_PARAM_DEPTH = 3
+
+
+def _oscal_label(obj: dict) -> str:
+    """The display label ("AC-2", "AC-2(1)"): the label prop without a class."""
+    for prop in obj.get("props", []):
+        if prop.get("name") == "label" and "class" not in prop:
+            return str(prop["value"])
+    return str(obj["id"]).upper()
+
+
+def _oscal_withdrawn(obj: dict) -> bool:
+    return any(
+        p.get("name") == "status" and p.get("value") == "withdrawn" for p in obj.get("props", [])
+    )
+
+
+def _oscal_param(param: dict, params: dict[str, dict], depth: int) -> str:
+    """Render a parameter the way the SP 800-53 PDF does."""
+    if "select" in param:
+        select = param["select"]
+        how = "one or more" if select.get("how-many") == "one-or-more" else "one"
+        choices = "; ".join(_oscal_resolve(c, params, depth + 1) for c in select.get("choice", []))
+        return f"[Selection ({how}): {choices}]"
+    label = str(param.get("label") or param["id"])
+    if not label.startswith("organization-defined"):
+        label = f"organization-defined {label}"
+    return f"[Assignment: {label}]"
+
+
+def _oscal_resolve(text: str, params: dict[str, dict], depth: int = 0) -> str:
+    if depth > OSCAL_MAX_PARAM_DEPTH:
+        raise LoaderError("OSCAL parameters nested too deeply")
+    return OSCAL_INSERT.sub(
+        lambda m: _oscal_param(params[m[1]], params, depth) if m[1] in params else "[Assignment]",
+        text,
+    )
+
+
+def _oscal_statement(part: dict, params: dict[str, dict]) -> list[str]:
+    label = next((p["value"] for p in part.get("props", []) if p.get("name") == "label"), "")
+    prose = _oscal_resolve(str(part.get("prose", "")), params).strip()
+    lines = [f"{label} {prose}".strip()] if (label or prose) else []
+    for sub in part.get("parts", []):
+        if sub.get("name") == "item":
+            lines += _oscal_statement(sub, params)
+    return lines
+
+
+def _oscal_parts(obj: dict, params: dict[str, dict]) -> tuple[str, str]:
+    """(statement, discussion). Assessment objectives and methods (SP 800-53A) are skipped."""
+    statement, guidance = "", ""
+    for part in obj.get("parts", []):
+        if part.get("name") == "statement":
+            statement = "\n".join(_oscal_statement(part, params))
+        elif part.get("name") == "guidance":
+            guidance = _oscal_resolve(str(part.get("prose", "")), params)
+    return cleaner.normalise_whitespace(statement), cleaner.normalise_whitespace(guidance)
+
+
+def _oscal_related(obj: dict, labels: dict[str, str]) -> str:
+    related = [
+        labels[link["href"][1:]]
+        for link in obj.get("links", [])
+        if link.get("rel") == "related" and link.get("href", "")[1:] in labels
+    ]
+    return f"Related controls: {', '.join(related)}." if related else ""
+
+
+def load_oscal(
+    path: Path, spec: SourceSpec, *, url: str, date: str, max_bytes: int
+) -> list[Document]:
+    """One document per base control of the configured families: the control statement, its
+    discussion, and one section per enhancement. Withdrawn controls are skipped."""
+    check_size(path, max_bytes)
+    catalog = json.loads(path.read_text(encoding="utf-8"))["catalog"]
+    groups = {g["id"]: g for g in catalog.get("groups", [])}
+    missing = [f for f in spec.families if f not in groups]
+    if not spec.families or missing:
+        raise LoaderError(f"{spec.source_id}: families {missing or '(none)'} not in the catalog")
+
+    params: dict[str, dict] = {}
+    labels: dict[str, str] = {}
+
+    def collect(control: dict) -> None:
+        labels[control["id"]] = _oscal_label(control)
+        params.update({p["id"]: p for p in control.get("params", [])})
+        for child in control.get("controls", []):
+            collect(child)
+
+    for group in groups.values():
+        for control in group.get("controls", []):
+            collect(control)
+
+    docs: list[Document] = []
+    for family in spec.families:
+        for control in groups[family].get("controls", []):
+            if _oscal_withdrawn(control):
+                continue
+            label = _oscal_label(control)
+            statement, discussion = _oscal_parts(control, params)
+            related = _oscal_related(control, labels)
+            sections = [Section("Control", statement)]
+            discussion = "\n\n".join(t for t in (discussion, related) if t)
+            sections.append(Section("Discussion", discussion))
+            for enh in control.get("controls", []):
+                if _oscal_withdrawn(enh):
+                    continue
+                e_statement, e_discussion = _oscal_parts(enh, params)
+                text = e_statement + (f"\n\nDiscussion: {e_discussion}" if e_discussion else "")
+                sections.append(Section(f"{_oscal_label(enh)} {enh['title']}", text))
+            docs.append(
+                Document(
+                    f"{spec.source_id}/{label}",
+                    spec.source_id,
+                    spec.tier,
+                    f"{label} {control['title']}",
+                    url,
+                    date,
+                    tuple(s for s in sections if s.text),
+                )
+            )
     return docs
 
 
@@ -392,6 +543,10 @@ def _verified(lock: dict[str, dict], url: str) -> tuple[Path, str]:
     return path, entry["retrieved_at"][:10]
 
 
+def _kept(section: Section, dropped: set[str]) -> bool:
+    return bool(section.text) and section.title.lower() not in dropped
+
+
 def load_corpus(
     specs: dict[str, SourceSpec],
     lock: dict[str, dict],
@@ -404,9 +559,22 @@ def load_corpus(
     for spec in specs.values():
         cap = spec.max_bytes or default_max_bytes
         if spec.kind == "markdown":
+            for url, name in zip(spec.file_urls(), spec.files, strict=True):
+                path, date = _verified(lock, url)
+                docs.append(
+                    load_markdown(
+                        path,
+                        spec,
+                        url=url,
+                        date=date,
+                        max_bytes=cap,
+                        canonical_id=spec.canonical_ids.get(name, ""),
+                    )
+                )
+        elif spec.kind == "oscal":
             for url in spec.file_urls():
                 path, date = _verified(lock, url)
-                docs.append(load_markdown(path, spec, url=url, date=date, max_bytes=cap))
+                docs.extend(load_oscal(path, spec, url=url, date=date, max_bytes=cap))
         elif spec.kind == "pdf":
             for url in spec.file_urls():
                 path, date = _verified(lock, url)
@@ -443,18 +611,7 @@ def load_corpus(
                 docs.append(load_markdown(path, spec, url="", date="", max_bytes=default_max_bytes))
         else:
             raise LoaderError(f"{spec.source_id}: unknown kind {spec.kind!r}")
-    dropped = {t.lower() for t in drop_sections}
+    dropped = {t.lower() for t in drop_sections} | cleaner.TOC_TITLES
     return cleaner.dedupe_sections(
-        [
-            Document(
-                d.doc_id,
-                d.source_id,
-                d.tier,
-                d.title,
-                d.url,
-                d.date,
-                tuple(s for s in d.sections if s.title.lower() not in dropped and s.text),
-            )
-            for d in docs
-        ]
+        [replace(d, sections=tuple(s for s in d.sections if _kept(s, dropped))) for d in docs]
     )

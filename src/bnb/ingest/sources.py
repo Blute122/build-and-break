@@ -11,9 +11,11 @@ import hashlib
 import json
 import re
 import time
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from urllib.parse import urlparse
 
 import httpx
@@ -49,6 +51,9 @@ class SourceSpec:
     max_bytes: int | None = None
     max_pages: int | None = None
     min_interval_s: float = 0.0
+    families: tuple[str, ...] = ()  # OSCAL catalogs: control families to load
+    # Allow-listed file name -> its canonical ID (exact-ID boost; Tier 1 only, see ids.py).
+    canonical_ids: Mapping[str, str] = field(default_factory=dict)
 
     def file_urls(self) -> list[str]:
         if not self.base_url:
@@ -70,7 +75,14 @@ def load_sources(path: Path = SOURCES_FILE) -> dict[str, SourceSpec]:
     for source_id, entry in raw.items():
         entry = dict(entry)
         entry["files"] = tuple(entry.get("files", ()))
+        entry["families"] = tuple(entry.get("families", ()))
+        entry["canonical_ids"] = MappingProxyType(dict(entry.get("canonical_ids", {})))
         spec = SourceSpec(source_id=source_id, **entry)
+        unknown = set(spec.canonical_ids) - set(spec.files)
+        if unknown:
+            raise SourceError(f"{source_id}: canonical_ids for unlisted files {sorted(unknown)}")
+        if spec.canonical_ids and spec.tier != "tier1":
+            raise SourceError(f"{source_id}: only Tier 1 sources may assign canonical IDs")
         for url in [*spec.file_urls(), spec.index_url, spec.url_template]:
             if url and urlparse(url).scheme != "https":
                 raise SourceError(f"{source_id}: non-HTTPS URL {url!r}")

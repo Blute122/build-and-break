@@ -59,6 +59,11 @@ class Hit:
     text: str
     metadata: dict
     score: float  # cosine similarity
+    boost: float = 0.0  # exact-ID boost (bnb.rag.retriever); ranking uses score + boost
+
+    @property
+    def rank_score(self) -> float:
+        return self.score + self.boost
 
 
 def search(store: Chroma, query_vector: Iterable[float], k: int) -> list[Hit]:
@@ -68,6 +73,23 @@ def search(store: Chroma, query_vector: Iterable[float], k: int) -> list[Hit]:
         Hit(doc.id or doc.metadata["chunk_id"], doc.page_content, dict(doc.metadata), 1.0 - dist)
         for doc, dist in results
     ]
+
+
+def get_hits(store: Chroma, chunk_ids: Iterable[str], query_vector: Iterable[float]) -> list[Hit]:
+    """Fetch chunks by id and score them against the query with the same cosine as ``search``."""
+    ids = list(chunk_ids)
+    if not ids:
+        return []
+    records = store.get(ids=ids, include=["documents", "metadatas", "embeddings"])
+    query = np.asarray(list(query_vector), dtype=np.float64)
+    hits = []
+    fields = ("ids", "documents", "metadatas", "embeddings")
+    rows = zip(*(records[f] for f in fields), strict=True)
+    for chunk_id, text, meta, vector in rows:
+        v = np.asarray(vector, dtype=np.float64)
+        cosine = float(v @ query / (np.linalg.norm(v) * np.linalg.norm(query)))
+        hits.append(Hit(chunk_id, text, dict(meta), cosine))
+    return hits
 
 
 def all_records(store: Chroma) -> dict:

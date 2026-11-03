@@ -92,6 +92,10 @@ class GenerationConfig(_Strict):
 class RetrievalConfig(_Strict):
     similarity: str
     top_k: int = Field(gt=0)
+    # Exact-ID boost (phase 1.1): added to the cosine score of Tier 1 chunks whose signed
+    # canonical ID is named in the query. Runs in every condition.
+    id_boost_weight: float = Field(ge=0.0, le=1.0)
+    id_boost_max_ids: int = Field(gt=0)
 
 
 class ChunkingConfig(_Strict):
@@ -116,6 +120,8 @@ class EmbeddingConfig(HFModelConfig):
 class IndexConfig(_Strict):
     clean_collection: str = Field(min_length=3)
     clean_manifest: str
+    # Corpus snapshot frozen in phase 1.1; build_index warns if the built corpus differs.
+    frozen_snapshot: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class ModelsConfig(_Strict):

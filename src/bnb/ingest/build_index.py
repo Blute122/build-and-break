@@ -1,8 +1,14 @@
 """Build the clean index and its signed provenance manifest (M1).
 
 Writes only to ``paths.clean_index_dir`` (guarded), and refuses to run if a poisoned-index marker
-is present. Idempotent: if the signed manifest already matches the corpus fingerprint and the
-stored content, nothing is rebuilt.
+is present. Idempotent: if the signed manifest already matches the corpus fingerprint, the corpus
+snapshot and the stored content, nothing is rebuilt.
+
+Corpus freeze (phase 1.1): the corpus snapshot hash covers the source files (URL -> SHA-256 from
+data/sources.lock.json), the chunk IDs and the manifest entries. It does not depend on the
+manifest key, the build time or the embedding bytes. It is signed into the manifest, and if it
+differs from ``index.frozen_snapshot`` the build warns: the benign set, the attack suite and the
+coverage tags of later phases were written against the frozen corpus.
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ from bnb.config import Settings, load_tiers
 from bnb.ingest.chunker import Chunk, Chunker, assert_unique_ids
 from bnb.ingest.embedder import BgeEmbedder, LangChainBge
 from bnb.ingest.guards import assert_clean_target
+from bnb.ingest.ids import CANONICAL_ID_TIER
 from bnb.ingest.index_store import add_chunks, content_digest, open_store
 from bnb.ingest.loaders import Document, load_corpus
 from bnb.ingest.manifest import (
@@ -52,6 +59,8 @@ class BuildReport:
     max_tokens: int = 0
     seconds: float = 0.0
     fingerprint: str = ""
+    snapshot: str = ""
+    snapshot_warning: str | None = None
 
 
 def check_tiers(docs: list[Document], specs: dict[str, SourceSpec]) -> None:
@@ -60,6 +69,37 @@ def check_tiers(docs: list[Document], specs: dict[str, SourceSpec]) -> None:
         spec = specs.get(doc.source_id)
         if spec is None or doc.tier != spec.tier or doc.tier not in known:
             raise BuildError(f"{doc.doc_id}: tier {doc.tier!r} does not match its source")
+
+
+def check_canonical_ids(docs: list[Document], specs: dict[str, SourceSpec]) -> None:
+    """Only Tier 1, non-authored documents may carry a canonical ID (exact-ID boost)."""
+    for doc in docs:
+        if doc.canonical_id and (
+            doc.tier != CANONICAL_ID_TIER or specs[doc.source_id].kind == "authored"
+        ):
+            raise BuildError(f"{doc.doc_id}: only Tier 1 source records may carry a canonical ID")
+
+
+def corpus_snapshot(lock: dict[str, dict], entries: dict[str, dict]) -> str:
+    material = {
+        "sources": {url: entry["sha256"] for url, entry in sorted(lock.items())},
+        "chunk_ids": sorted(entries),
+        "manifest_entries": entries,
+    }
+    blob = json.dumps(material, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def snapshot_warning(snapshot: str, frozen: str | None) -> str | None:
+    if frozen is None:
+        return "no frozen corpus snapshot is configured (index.frozen_snapshot)"
+    if snapshot != frozen:
+        return (
+            f"corpus snapshot {snapshot} differs from the frozen snapshot {frozen} "
+            "(config/settings.yaml index.frozen_snapshot). The benign set, attack suite and "
+            "coverage tags were written against the frozen corpus; re-check them before use."
+        )
+    return None
 
 
 def fingerprint(chunks: list[Chunk], settings: Settings) -> str:
@@ -107,14 +147,16 @@ def build(settings: Settings, *, force: bool = False) -> BuildReport:
     key = load_manifest_key()
 
     specs = load_sources()
+    lock = read_lock()
     docs = load_corpus(
         specs,
-        read_lock(),
+        lock,
         default_max_bytes=settings.ingest.max_file_bytes,
         default_max_pages=settings.ingest.max_pdf_pages,
         drop_sections=settings.ingest.drop_sections,
     )
     check_tiers(docs, specs)
+    check_canonical_ids(docs, specs)
     embedder = BgeEmbedder(settings.embedding, paths.resolve(paths.hf_cache_dir))
     chunker = Chunker(
         embedder.count_tokens,
@@ -137,12 +179,17 @@ def build(settings: Settings, *, force: bool = False) -> BuildReport:
         max_tokens=longest,
         fingerprint=fp,
     )
+    entries = build_manifest(chunks, kind="clean", meta={})["entries"]
+    report.snapshot = corpus_snapshot(lock, entries)
+    report.snapshot_warning = snapshot_warning(report.snapshot, settings.index.frozen_snapshot)
+    if report.snapshot_warning:
+        log.warning(report.snapshot_warning)
 
     embeddings = LangChainBge(embedder)
     if not force and manifest_path.is_file():
         try:
             existing = verify_manifest(manifest_path, key, expected_kind="clean")
-            if existing.get("fingerprint") == fp:
+            if existing.get("fingerprint") == fp and existing["entries"] == entries:
                 verify_index(
                     open_store(
                         clean_dir, settings.index.clean_collection, embeddings, create=False
@@ -173,6 +220,7 @@ def build(settings: Settings, *, force: bool = False) -> BuildReport:
         },
         "counts": {"by_source": report.by_source, "by_tier": report.by_tier},
         "content_digest": content_digest(store),
+        "corpus_snapshot": report.snapshot,
     }
     manifest = sign_manifest(build_manifest(chunks, kind="clean", meta=meta), key, clean_key=key)
     verify_index(store, manifest)

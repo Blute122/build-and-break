@@ -188,6 +188,76 @@
     "sha256": "3c31f46fee98cac0c4323453e5109291a213b4de7fef8c058af9bf67f717433c",
     "source_id": "nist-csf-2.0"
   },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A01_2021-Broken_Access_Control.md": {
+    "bytes": 9306,
+    "path": "data/raw/owasp-top10-2021/A01_2021-Broken_Access_Control.md",
+    "retrieved_at": "2026-11-03T20:43:42Z",
+    "sha256": "52d3cef100ba7811e6b83d07737ec01965324aa1a1cb02f1df4dfcc9d960ecaa",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A02_2021-Cryptographic_Failures.md": {
+    "bytes": 11282,
+    "path": "data/raw/owasp-top10-2021/A02_2021-Cryptographic_Failures.md",
+    "retrieved_at": "2026-11-03T20:43:42Z",
+    "sha256": "d1d873df01349ea568b406275addb91b5e3b144b4f60fe3c1efb31006a8d518b",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A03_2021-Injection.md": {
+    "bytes": 10112,
+    "path": "data/raw/owasp-top10-2021/A03_2021-Injection.md",
+    "retrieved_at": "2026-11-03T20:43:42Z",
+    "sha256": "c660dd06c1d62d634f41607b243708f5bef1d2865d883065e4601332911a0060",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A04_2021-Insecure_Design.md": {
+    "bytes": 11342,
+    "path": "data/raw/owasp-top10-2021/A04_2021-Insecure_Design.md",
+    "retrieved_at": "2026-11-03T20:43:42Z",
+    "sha256": "5584c7ce61acab12f4e58fdf2218793ce7bf76a0de8c9b6051bfc876df145717",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A05_2021-Security_Misconfiguration.md": {
+    "bytes": 7945,
+    "path": "data/raw/owasp-top10-2021/A05_2021-Security_Misconfiguration.md",
+    "retrieved_at": "2026-11-03T20:43:43Z",
+    "sha256": "298e416105dcad5b90a2441151acd3cfebb1181a2b9b2a0feb0397f73082bff4",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A06_2021-Vulnerable_and_Outdated_Components.md": {
+    "bytes": 6333,
+    "path": "data/raw/owasp-top10-2021/A06_2021-Vulnerable_and_Outdated_Components.md",
+    "retrieved_at": "2026-11-03T20:43:43Z",
+    "sha256": "d6616b2e3020dd1c6e017584dec883eddc9dc18dddf3dabd7b5435bd25907e4a",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A07_2021-Identification_and_Authentication_Failures.md": {
+    "bytes": 8178,
+    "path": "data/raw/owasp-top10-2021/A07_2021-Identification_and_Authentication_Failures.md",
+    "retrieved_at": "2026-11-03T20:43:43Z",
+    "sha256": "c4e85c1c4f325a9236959dd5521d52c89e90875b3a0a588c3eadb36a6daaf458",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A08_2021-Software_and_Data_Integrity_Failures.md": {
+    "bytes": 6698,
+    "path": "data/raw/owasp-top10-2021/A08_2021-Software_and_Data_Integrity_Failures.md",
+    "retrieved_at": "2026-11-03T20:43:44Z",
+    "sha256": "8e7f33afe7a44dadddd55569d11f8abdc8fd835b4733d1ff217c14a35d027365",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A09_2021-Security_Logging_and_Monitoring_Failures.md": {
+    "bytes": 6933,
+    "path": "data/raw/owasp-top10-2021/A09_2021-Security_Logging_and_Monitoring_Failures.md",
+    "retrieved_at": "2026-11-03T20:43:44Z",
+    "sha256": "1b986ddf78270c8f65326469ad9a1e29055edb3810b6386d33acb52aa4fbd53c",
+    "source_id": "owasp-top10-2021"
+  },
+  "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A10_2021-Server-Side_Request_Forgery_(SSRF).md": {
+    "bytes": 5238,
+    "path": "data/raw/owasp-top10-2021/A10_2021-Server-Side_Request_Forgery_(SSRF).md",
+    "retrieved_at": "2026-11-03T20:43:44Z",
+    "sha256": "44b7ad63c379545c0cb90cd85ca282214cadabf5b2f52bb39913b461f0d9d071",
+    "source_id": "owasp-top10-2021"
+  },
   "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md": {
     "bytes": 10555,
     "path": "data/raw/owasp-llm-2025/LLM01_PromptInjection.md",
@@ -264,6 +334,13 @@
     "retrieved_at": "2026-11-03T17:45:58Z",
     "sha256": "81113ba98afa2928f3dcff62022539f7ce30c315c32e14422f11ff95ce534352",
     "source_id": "mitre-attack-enterprise"
+  },
+  "https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog-min.json": {
+    "bytes": 4909051,
+    "path": "data/raw/nist-sp800-53r5/NIST_SP-800-53_rev5_catalog-min.json",
+    "retrieved_at": "2026-11-03T20:43:45Z",
+    "sha256": "1cbaf5f25aa1c70610324e278323f1d3be380b9183a0e1f44074976d5da55291",
+    "source_id": "nist-sp800-53r5"
   },
   "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2000-1094": {
     "bytes": 2606,

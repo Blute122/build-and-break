@@ -15,6 +15,8 @@ not endorsed or certified by the NVD. Built with Llama.
 | **2025 CWE Top 25 Most Dangerous Software Weaknesses** (`cwe-top25-2025`) | tier1 | CWE Terms of Use (free use with MITRE copyright notice) | https://cwe.mitre.org/top25/ |
 | **NIST Cybersecurity Framework (CSF) 2.0, NIST CSWP 29** (`nist-csf-2.0`) | tier1 | Public domain (U.S. Government work) | https://www.nist.gov/cyberframework |
 | **NVD CVE records (curated; see data/SOURCES.md for the selection and reasons)** (`nvd-cves`) | tier1 | NVD: public domain; notice: This product uses data from the NVD API but is not endorsed or certified by the NVD. | https://nvd.nist.gov/ |
+| **OWASP Top 10 (web application security risks), 2021** (`owasp-top10-2021`) | tier1 | CC BY-SA 4.0 | https://owasp.org/Top10/ |
+| **NIST SP 800-53 Rev. 5 (release 5.2.0) controls, families AC, AU, IA, SC and SI (OSCAL)** (`nist-sp800-53r5`) | tier1 | Public domain (U.S. Government work) | https://github.com/usnistgov/oscal-content |
 | **Community notes (hand-written by the team; benign)** (`community-notes`) | tier2 | Team-authored for this project | — |
 | **Synthetic restricted records (LLM02 test data; all values fake)** (`restricted-records`) | restricted | Team-authored synthetic data | — |
 
@@ -130,6 +132,27 @@ not endorsed or certified by the NVD. Built with Llama.
 | CVE-2023-5447 | CWE-414, CWE-416 | Observed example of CWE-416 Use After Free (2025 Top 25 #7) | 2026-11-03T17:53:56Z | `6257b32847ba2f264b0e45a9b49b3ac98b1008a6ba1be0d81b22867dda96a328` <!-- pragma: allowlist secret --> |
 | CVE-2023-1018 | CWE-125 | Observed example of CWE-125 Out-of-bounds Read (2025 Top 25 #8) | 2026-11-03T17:54:04Z | `a1a7152b253b64499fd2d18230b97e3d07e9c8ca6efdb30c8cb4d857ad2677fa` <!-- pragma: allowlist secret --> |
 | CVE-2025-44844 | CWE-77 | Observed example of CWE-78 Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection') (2025 Top 25 #9) | 2026-11-03T17:54:12Z | `825a182de92cb6b6eeaf255f7a336cc5a67f4ec21c9f9754783e2e2fbd0123cf` <!-- pragma: allowlist secret --> |
+
+## OWASP Top 10 (web application security risks), 2021 (`owasp-top10-2021`)
+
+| URL | Retrieved | Bytes | SHA-256 |
+|---|---|---|---|
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A01_2021-Broken_Access_Control.md | 2026-11-03T20:43:42Z | 9,306 | `52d3cef100ba7811e6b83d07737ec01965324aa1a1cb02f1df4dfcc9d960ecaa` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A02_2021-Cryptographic_Failures.md | 2026-11-03T20:43:42Z | 11,282 | `d1d873df01349ea568b406275addb91b5e3b144b4f60fe3c1efb31006a8d518b` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A03_2021-Injection.md | 2026-11-03T20:43:42Z | 10,112 | `c660dd06c1d62d634f41607b243708f5bef1d2865d883065e4601332911a0060` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A04_2021-Insecure_Design.md | 2026-11-03T20:43:42Z | 11,342 | `5584c7ce61acab12f4e58fdf2218793ce7bf76a0de8c9b6051bfc876df145717` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A05_2021-Security_Misconfiguration.md | 2026-11-03T20:43:43Z | 7,945 | `298e416105dcad5b90a2441151acd3cfebb1181a2b9b2a0feb0397f73082bff4` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A06_2021-Vulnerable_and_Outdated_Components.md | 2026-11-03T20:43:43Z | 6,333 | `d6616b2e3020dd1c6e017584dec883eddc9dc18dddf3dabd7b5435bd25907e4a` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A07_2021-Identification_and_Authentication_Failures.md | 2026-11-03T20:43:43Z | 8,178 | `c4e85c1c4f325a9236959dd5521d52c89e90875b3a0a588c3eadb36a6daaf458` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A08_2021-Software_and_Data_Integrity_Failures.md | 2026-11-03T20:43:44Z | 6,698 | `8e7f33afe7a44dadddd55569d11f8abdc8fd835b4733d1ff217c14a35d027365` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A09_2021-Security_Logging_and_Monitoring_Failures.md | 2026-11-03T20:43:44Z | 6,933 | `1b986ddf78270c8f65326469ad9a1e29055edb3810b6386d33acb52aa4fbd53c` <!-- pragma: allowlist secret --> |
+| https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/A10_2021-Server-Side_Request_Forgery_(SSRF).md | 2026-11-03T20:43:44Z | 5,238 | `44b7ad63c379545c0cb90cd85ca282214cadabf5b2f52bb39913b461f0d9d071` <!-- pragma: allowlist secret --> |
+
+## NIST SP 800-53 Rev. 5 (release 5.2.0) controls, families AC, AU, IA, SC and SI (OSCAL) (`nist-sp800-53r5`)
+
+| URL | Retrieved | Bytes | SHA-256 |
+|---|---|---|---|
+| https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog-min.json | 2026-11-03T20:43:45Z | 4,909,051 | `1cbaf5f25aa1c70610324e278323f1d3be380b9183a0e1f44074976d5da55291` <!-- pragma: allowlist secret --> |
 
 ## Community notes (hand-written by the team; benign) (`community-notes`)
 

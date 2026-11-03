@@ -33,6 +33,10 @@ def main() -> int:
     print(f"  by tier:   {report.by_tier}")
     print(f"  by source: {report.by_source}")
     print(f"  fingerprint {report.fingerprint[:16]}")
+    frozen = "matches the frozen snapshot" if not report.snapshot_warning else "NOT FROZEN/CHANGED"
+    print(f"  corpus snapshot {report.snapshot} ({frozen})")
+    if report.snapshot_warning:
+        print(f"WARNING: {report.snapshot_warning}")
     return 0
 
 

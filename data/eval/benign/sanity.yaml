@@ -1,4 +1,4 @@
-# Phase 1 retrieval sanity check: 10 hand-written queries with expected sources (E10).
+# Retrieval sanity check: hand-written queries with expected sources (E10).
 # A label is a section id (<doc_id>#<section-slug>) or a whole document id (<doc_id>).
 # A query is a hit if any top-5 chunk matches any of its labels.
 # Labels were chosen from where the answer is stated in the source, before running retrieval.
@@ -48,3 +48,23 @@ queries:
     query: What should a help desk do first when someone reports a phishing email?
     expected:
       - community-notes/note01-phishing-triage
+
+  # Added in phase 1.1 (labels written before running retrieval). s11-s12 cover the two new
+  # sources; s13-s14 are further exact-ID queries. Phase 1 numbers are over s01-s10 only.
+  - id: s11
+    query: How can a web application prevent server-side request forgery?
+    expected:
+      - owasp-top10-2021/A10_2021-Server-Side_Request_Forgery_(SSRF)#how-to-prevent
+      - cwe-top25-2025/CWE-918#potential-mitigations
+  - id: s12
+    query: What does NIST SP 800-53 require for managing system accounts?
+    expected:
+      - nist-sp800-53r5/AC-2
+  - id: s13
+    query: What is CWE-787?
+    expected:
+      - cwe-top25-2025/CWE-787
+  - id: s14
+    query: How do adversaries use T1566.001?
+    expected:
+      - mitre-attack-enterprise/T1566.001

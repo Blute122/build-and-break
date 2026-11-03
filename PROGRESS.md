@@ -4,6 +4,7 @@
 |---|---|---|
 | 0 Environment & scaffold | done | `phase 0: scaffold` |
 | 1 Knowledge base | done | `phase 1: knowledge base` |
+| 1.1 Knowledge-base follow-ups | done | `phase 1.1: id boost, toc cleaning, owasp 2021 + sp 800-53, corpus freeze` |
 | 2 RAG engine + API | not started | |
 | 3 Chat UI | not started | |
 | 4 Core defenses | not started | |
@@ -13,6 +14,80 @@
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 1.1 — Knowledge-base follow-ups (2026-11-04)
+
+### Built
+- **Key hygiene:** `tests/test_env_example.py` fails if `.env.example` gives a secret variable a
+  value, or holds anything that looks like key material. `BNB_MANIFEST_KEY` was rotated: the
+  manifest is re-signed with the new key, and both old manifests are rejected.
+- **Exact-ID boost** (`src/bnb/ingest/ids.py`, `src/bnb/rag/retriever.py`):
+  - Covers CVE, CWE, ATT&CK T####(.###) and OWASP LLM01-LLM10:2025.
+  - IDs come only from structured fields of Tier 1 records and are signed into the manifest
+    (manifest v2: `canonical_id` per entry).
+  - The boost table is built from verified Tier 1 manifest entries only.
+  - Weight `retrieval.id_boost_weight` = 0.1, at most `retrieval.id_boost_max_ids` = 5 IDs per
+    query. Runs in every condition.
+- **TOC/front-matter cleaning** (`cleaner.py`, PDF loader):
+  - Drops dot-leader lines, page numbers (roman ones only at page edges) and Contents/TOC
+    sections.
+  - In PDF front matter, keeps Abstract/Preface and drops the cover and boilerplate blocks.
+  - Removes repeated front-matter lines and joins drop capitals.
+  - Markdown gains table flattening and heading clean-up.
+- **New Tier 1 sources:**
+  - OWASP Top 10 (web) 2021: 10 files, pinned to commit 3a31f353.
+  - NIST SP 800-53 Rev. 5 (release 5.2.0): OSCAL catalog, families AC, AU, IA, SC, SI; 120
+    controls, loaded by `load_oscal`.
+  - Both are allow-listed, with SHA-256 in `data/sources.lock.json` and `data/SOURCES.md`.
+- **Corpus freeze:**
+  - `corpus_snapshot` (sources + chunk IDs + manifest entries) is signed into the manifest and
+    frozen as `index.frozen_snapshot`.
+  - `build_index.py` warns if it differs.
+  - The downloader keeps the original `retrieved_at` when it re-fetches identical bytes.
+- `scripts/sanity_recall.py` now uses the production retriever and prints the dense-only rank
+  too. Four queries were added (s11-s14).
+
+### Index (frozen)
+997 documents → **1,897 chunks** (tier1 1,795 · tier2 74 · restricted 28); longest chunk 509 tokens.
+By source: ATT&CK 789, SP 800-53 622, CWE 168, community notes 74, OWASP 2021 63, CSF 58, NVD 50,
+OWASP LLM 45, restricted 28. NIST CSF went from 63 chunks to 58 (front matter from 8 to 3).
+**Frozen corpus snapshot `c8ff3dd878138141fa1ba295e7c677f1f984c0cec7001a8c0bf522cecb58430e`** <!-- pragma: allowlist secret -->.
+
+### Sanity check
+**Recall@5 = 10/10 on s01-s10** and 14/14 including s11-s14.
+- CVE-ID query (s07): rank 5 → **1**.
+- CSF Functions query (s03): rank 3 → **4**. The cleaned Abstract and Preface now outrank the
+  core section; this was not tuned further.
+- The boost margin on s14 is only 0.010, so the weight is borderline; tune it on DEV in Phase 7.
+
+### Tests (198 passing)
+New: `tests/test_env_example.py`, `tests/ingest/test_ids.py`, `tests/ingest/test_cleaning_v11.py`
+(TOC, front matter, roman page numbers, tables, headings, OSCAL rendering, front matter cannot set
+an ID), `tests/ingest/test_snapshot.py` (snapshot sensitivity, freeze warning, `canonical_ids`
+allow-list rules), `tests/rag/test_retriever.py` (boost promotes the Tier 1 record; a Tier 2 note
+that mentions the CVE gets no boost; a Tier 2 claim cannot verify and is not in the table; no-ID
+queries are unchanged). Added integration checks: canonical IDs only on Tier 1 structured sources,
+index metadata agrees with the manifest, and the built corpus equals the frozen snapshot.
+
+### Commands
+```powershell
+.venv\Scripts\python.exe scripts\download_sources.py --only owasp-top10-2021 nist-sp800-53r5
+.venv\Scripts\python.exe scripts\build_index.py      # prints the corpus snapshot; WARNING if not frozen
+.venv\Scripts\python.exe scripts\sanity_recall.py
+.venv\Scripts\python.exe -m pytest -q
+```
+
+### Known limitations / deviations
+- The manifest entry now has a sixth field, `canonical_id` (manifest v2). CLAUDE.md §7.4 and
+  BUILD_PHASES.md are updated, and v1 manifests are rejected.
+- `rag/retriever.py` exists before Phase 2; Phase 2 extends it.
+- SP 800-53 comes from NIST's OSCAL JSON, not the PDF. SP 800-53A assessment content is skipped.
+- ID kinds outside the approved list (A0x:2021, SP 800-53 control IDs, CSF IDs, ATT&CK M####) are
+  not boosted.
+- NVD and OWASP LLM come from mutable URLs. Share `data/raw/` within the team rather than
+  re-downloading, or the freeze warning may fire.
 
 ---
 
@@ -76,7 +151,7 @@ still hit at rank 3. Both are written up as Phase 2 proposals in DECISIONS.md; n
 ```powershell
 .venv\Scripts\python.exe scripts\download_sources.py      # idempotent; NVD needs config/cve_selection.yaml
 .venv\Scripts\python.exe scripts\select_cves.py           # only to regenerate the CVE selection (~6 min)
-.venv\Scripts\python.exe scriptsuild_index.py [--force]
+.venv\Scripts\python.exe scripts\build_index.py [--force]
 .venv\Scripts\python.exe scripts\sanity_recall.py
 .venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\detect-secrets scan --exclude-files "^requirements[^.]*\.txt$" --exclude-files "^data.sources\.lock\.json$"

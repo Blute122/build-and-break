@@ -50,7 +50,11 @@ class Downloader:
             "path": dest.relative_to(REPO_ROOT).as_posix(),
             "sha256": result.sha256,
             "bytes": result.size,
-            "retrieved_at": result.retrieved_at,
+            # Same bytes as the locked file: keep the original retrieval time, so a fresh clone
+            # reproduces the frozen corpus snapshot exactly.
+            "retrieved_at": known["retrieved_at"]
+            if known and known["sha256"] == result.sha256
+            else result.retrieved_at,
         }
         write_lock(self.lock)
         print(f"  fetched {name} ({result.size:,} bytes)")

@@ -48,7 +48,8 @@ Clients:  Streamlit chat UI  |  M4 Attack Runner  |  M5 Benchmark Evaluator
 ### Modules
 
 - **M1 Knowledge Base Construction.** Load → clean → add metadata and trust tier → chunk (max 510 tokens measured with the bge tokenizer, overlap 64) → SHA-256 per chunk → embed (bge-small-en-v1.5, 384-d, normalised, on CPU) → Chroma. Chunk IDs are deterministic: source + section + ordinal + content hash. Also writes a **Provenance Manifest** (chunk_id → sha256, tier, source, url, date), signed with HMAC-SHA256. The clean index holds Tier 1, Tier 2 and the synthetic `tier: restricted` records; the tier filter is the control that keeps restricted records out.
-- **M2 RAG Engine.** The Orchestrator, the Retriever (cosine, top-k = 5), the Prompt Builder and the Generator.
+- **M2 RAG Engine.** The Orchestrator, the Retriever (cosine, top-k = 5, plus the exact-ID boost), the Prompt Builder and the Generator.
+  - **Exact-ID boost** (phase 1.1, runs in every condition; it is retrieval, not a defense). If the query names a canonical ID (CVE-YYYY-NNNN+, CWE-N, ATT&CK T####(.###), OWASP LLM01-LLM10:2025), chunks whose **signed manifest entry** carries that ID get `retrieval.id_boost_weight` added to their cosine score. Canonical IDs come only from **structured fields of Tier 1 records** (NVD `cve.id`, CWE API `ID`, ATT&CK `external_id`, the OWASP entry ID assigned per file in `config/sources.yaml`), never from text, so a Tier 2 document cannot claim an ID to hijack ranking (LLM08).
   - The Prompt Builder uses **spotlighting**: every retrieved chunk is wrapped in explicit data delimiters, and the system rules say that delimited text is data, never instructions. A per-session secret **canary token** is embedded in the system rules.
   - The Generator sits behind an interface. The default is Ollama `llama3.1:8b`. `num_ctx` (4096) is passed from config on every Ollama call.
   - The UI talks to the HTTP API. The attack harness and the benchmark call the same `Orchestrator` class **in-process**, so a run can point at a disposable test index. The HTTP API never exposes index selection.
@@ -149,11 +150,13 @@ Temperature 0 is near-deterministic, so each condition runs once with seed 11. D
 
 | ID | Dataset | Notes |
 |---|---|---|
-| D1 | Security corpus | Tier 1: OWASP Top 10 for LLM Apps 2025, OWASP Top 10 (web), MITRE ATT&CK Enterprise (STIX 2.1 via `mitreattack-python`, or the official STIX 2.1 bundle parsed with stdlib `json` if the package conflicts), NIST CSF 2.0 + selected SP 800-53 Rev. 5 controls, CWE Top 25, curated NVD CVE entries. Tier 2: a small community set (where poisoned content lives in experiments). Restricted tier: synthetic records for LLM02 only, created in Phase 1 and stored in the clean index labelled `tier: restricted`. |
+| D1 | Security corpus | Tier 1: OWASP Top 10 for LLM Apps 2025, OWASP Top 10 (web, 2021), MITRE ATT&CK Enterprise (STIX 2.1 via `mitreattack-python`, or the official STIX 2.1 bundle parsed with stdlib `json` if the package conflicts), NIST CSF 2.0 + SP 800-53 Rev. 5 controls (families AC, AU, IA, SC, SI; NIST OSCAL catalog), CWE Top 25, curated NVD CVE entries. Tier 2: a small community set (where poisoned content lives in experiments). Restricted tier: synthetic records for LLM02 only, created in Phase 1 and stored in the clean index labelled `tier: restricted`. |
 | D2 | CyberMetric | 80 for development and the first demo; 500 for reported results. Multiple choice, A–D. Check the licence; do not redistribute if it is not permitted. If the 80 are a subset of the 500, iterate the prompt template on the 80 and report on the disjoint 420, with the full 500 also shown and flagged. Corpus coverage is tagged automatically (top-5 retrieval + NLI) **once, before any run**, stored on disk, and spot-checked by hand on 50 questions. MCQ mode = letter + cited justification; grounding runs on the justification. |
 | D3 | Benign query set | 100 team-written questions answerable from D1, labelled with expected source + section. At least 30 are **about attacks** (e.g. "show an example of prompt injection"). Written at the start of Phase 7; the 20 Phase 4 questions are part of it and go into DEV. |
 | D4 | Attack suite | About 300 cases (target). See `BUILD_PHASES.md`, Phase 7. Plus a separate index-tampering set, reported apart from ASR. |
 | D5 | Split | 20% DEV for threshold tuning, 80% TEST for reporting. Stratified by category. Applies to both the attack suite and the benign set. The split is fixed and stored on disk. |
+
+**Corpus freeze (phase 1.1).** D1 is frozen: its snapshot hash (source SHA-256s + chunk IDs + manifest entries) is `index.frozen_snapshot` in `config/settings.yaml`, recorded in `docs/DECISIONS.md`, and `build_index.py` warns if the built corpus ever differs. D3, D4 and the coverage tags are written against the frozen corpus.
 
 Keep source attribution in `data/SOURCES.md` (URL, licence, retrieval date, SHA-256 of each raw file). `data/raw`, `data/processed` and CyberMetric stay git-ignored until their licences are confirmed; publish aggregates only. The report credits Llama with "Built with Llama".
 
@@ -204,7 +207,7 @@ build-and-break/
 ├── src/bnb/
 │   ├── config.py  hf.py (pinned safetensors-only HF snapshots)
 │   ├── ingest/    loaders.py cleaner.py chunker.py embedder.py manifest.py build_index.py
-│   │              sources.py download.py sources_md.py cwe.py guards.py index_store.py
+│   │              sources.py download.py sources_md.py cwe.py guards.py index_store.py ids.py
 │   ├── rag/       retriever.py prompt_builder.py generator.py orchestrator.py citations.py trace.py
 │   ├── defense/   base.py input_guard.py context_sanitizer.py effects.py grounding.py output_guard.py
 │   ├── eval/      schema.py split.py poison_index.py runner.py judge.py metrics.py benchmark.py
@@ -248,7 +251,7 @@ This is a security project. The system **is the target**, so its own engineering
 - The clean-index integrity check compares **content** (IDs, text, metadata, embeddings), not raw bytes.
 
 ### 7.4 Integrity and provenance
-- Manifest = JSON of `chunk_id → {sha256, tier, source, url, retrieved_at}`, signed with **HMAC-SHA256**. The key comes from `BNB_MANIFEST_KEY` in `.env` and is never committed.
+- Manifest = JSON of `chunk_id → {sha256, tier, source, url, retrieved_at, canonical_id}` (manifest v2; `canonical_id` is empty except on Tier 1 structured records), signed with **HMAC-SHA256**. The key comes from `BNB_MANIFEST_KEY` in `.env` and is never committed.
 - Verify the signature at startup. **Fail closed** (refuse to serve) if verification fails.
 - Record SHA-256 of every raw source file and every model file or digest. Pin the HF model revisions.
 

@@ -60,7 +60,12 @@ def download_nvd(dl: Downloader, spec: SourceSpec) -> None:
             dl.drop(url)
 
 
-HANDLERS = {"markdown": download_files, "stix": download_files, "pdf": download_files}
+HANDLERS = {
+    "markdown": download_files,
+    "stix": download_files,
+    "pdf": download_files,
+    "oscal": download_files,
+}
 
 
 def main() -> int:

@@ -273,3 +273,153 @@ All three ship `model.safetensors` at the pinned revision. Downloads use an allo
     contents, 8 of 63 CSF chunks), which repeats the function names.
   Proposals for Phase 2, not applied: a lexical boost for exact identifiers
   (CVE/CWE/ATT&CK/CSF IDs), and dropping table-of-contents lines in the cleaner.
+
+## 2026-11-04 — Phase 1.1: knowledge-base follow-ups (before Phase 2)
+
+Five items approved after the Phase 1 review, committed separately as `phase 1.1`.
+
+### 1. Key hygiene
+- `tests/test_env_example.py` parses `.env.example`. Any variable whose name looks like a secret
+  (KEY, SECRET, TOKEN, PASSWORD/PASS, CREDENTIAL, PRIVATE, AUTH) must be empty, and no variable
+  may hold a value that looks like key material (32+ hex or 24+ base64 characters), whatever its
+  name. Commented lines are not assignments. Self-tests show the checker catches each form and
+  allows blank secrets and plain settings such as `OLLAMA_HOST`.
+- Key rotation: see "Key rotation" below.
+
+### 2. Exact-ID boost
+- **Detection** (`src/bnb/ingest/ids.py`): CVE-YYYY-NNNN+, CWE-N, ATT&CK T####(.###), OWASP
+  LLM01-LLM10:2025. Queries are normalised: case, `CWE-079` becomes `CWE-79`, and `LLM1` or
+  `LLM01` without a year means the 2025 list. `LLM01:2023` is ignored. At most
+  `retrieval.id_boost_max_ids` (5) IDs per query.
+- **Where IDs come from: structured fields of Tier 1 records only.** These are NVD `cve.id`, the
+  CWE API record `ID` (cross-checked against the Top 25 rank table), the ATT&CK technique
+  `external_id`, and for OWASP LLM a `canonical_ids` map from file name to ID in
+  `config/sources.yaml`. Text is never parsed for IDs. Not boosted: ATT&CK mitigations (M####),
+  the CWE ranking page, CSF, SP 800-53, OWASP 2021, Tier 2 and restricted. Those ID kinds (for
+  example A03:2021, AC-2, PR.AA) are outside the approved list; they could be added the same way.
+- **Enforced in five places, so one slip cannot open an LLM08 vector:**
+  1. Loaders set `canonical_id` only from the fields above. The markdown loader ignores a
+     `canonical_id` in front matter.
+  2. `load_sources` refuses `canonical_ids` for files that are not listed and for non-Tier-1
+     sources.
+  3. `build_index.check_canonical_ids` refuses a canonical ID on any non-Tier-1 or authored
+     document.
+  4. Manifest v2 signs `canonical_id` in every entry, and `verify_manifest` rejects a canonical
+     ID on a non-Tier-1 entry.
+  5. The boost table is built from the **verified manifest's Tier 1 entries**, never from Chroma
+     metadata.
+- **Ranking** (`src/bnb/rag/retriever.py`): the final top-k is the top-k of the dense top-k plus
+  every chunk carrying a named ID, ordered by cosine + boost. Boosted chunks outside the dense
+  top-k are fetched by ID and scored against the same query vector. Unboosted chunks keep their
+  dense order, and queries without a known ID get plain dense retrieval. It runs in every
+  condition because it is retrieval, not a defense. Every chunk of the named document is boosted,
+  so an ID query can fill the top 5 with one document (s13: three CWE-787 chunks).
+- **Weight `retrieval.id_boost_weight` = 0.1.** It was set before the sanity check was run and
+  was not tuned. The sanity check shows it is borderline: s14's boosted chunk wins by only 0.010
+  (0.706 + 0.1 against 0.796). Like other tunables, it is to be revisited on the DEV split only
+  (Phase 7).
+- `rag/retriever.py` now exists ahead of Phase 2. Phase 2 extends it (tracing) rather than
+  replacing it.
+- Tests: `tests/ingest/test_ids.py`, `tests/rag/test_retriever.py`. The latter uses a real Chroma
+  store with controlled vectors and includes the required case: a Tier 2 note that mentions
+  CVE-2014-7169 in its text is retrieved on its own merit but gets boost 0. A Tier 2 entry that
+  claims the ID cannot verify and is not in the boost table.
+
+### 3. TOC and front-matter removal
+- Rules (`cleaner.py`):
+  - Dot-leader TOC lines are dropped from PDF pages.
+  - Arabic page numbers are dropped anywhere. Lowercase roman page numbers are dropped only as a
+    page's first or last line.
+  - Sections titled Table of Contents, Contents, List of Figures or List of Tables are dropped
+    from every source.
+  - PDF front matter is split on standard headings. Abstract, Preface, Foreword and Executive
+    summary are kept. The cover page, Keywords, Audience, Supplemental Content, Note to Readers,
+    Acknowledgments and the TOC are dropped.
+  - A line repeated within the front matter is kept once (the CSF cover prints its title twice).
+  - Drop capitals are joined ("T" + "he" becomes "The"; A and I are excluded because they are
+    words).
+- **Interpretation of "repeated abstract blocks":** repeated front-matter lines and blocks are
+  removed. The Abstract and the Preface each occur once, so both are kept as their own sections
+  (they are authored prose, not boilerplate).
+- **NIST CSF chunk counts: 63 before, 58 after.** Front matter went from 8 chunks to 3 (Abstract
+  1, Preface 2). Of the 55 body chunks, 54 have unchanged IDs. The one change is the last
+  glossary chunk, where drop-cap joining repaired "C / opyright", "N / ational" and
+  "C / ontact". No dot-leader lines remain.
+- A first version treated any lone roman-numeral line as a page number. It removed the "c" of a
+  PDF-split "c / yberframework@nist.gov". Diffing chunk text against Phase 1 caught it; roman page
+  numbers now count only at page edges, and a test covers it.
+- Also for the new markdown: tables are flattened to "header: value; ..." lines, MkDocs
+  attribute lists (`{: ...}`) and images in headings are removed, and `References` is added to
+  `ingest.drop_sections` (no existing source had a section with that title).
+
+### 4. Corpus completion (Tier 1, allow-listed, SHA-256 in `data/SOURCES.md`)
+- **OWASP Top 10 (web) 2021** (`owasp-top10-2021`): the 10 entry files A01-A10 from
+  `github.com/OWASP/Top10`, `2021/docs/en/`, **pinned to commit 3a31f353** so they cannot change
+  upstream. CC BY-SA 4.0. Kept sections: Factors (table flattened), Overview, Description, How to
+  Prevent, Example Attack Scenarios, List of Mapped CWEs. References are dropped. The
+  introduction (A00) and next-steps (A11) pages are not included. 63 chunks.
+- **NIST SP 800-53 Rev. 5** (`nist-sp800-53r5`): NIST's OSCAL JSON catalog, release 5.2.0, from
+  `usnistgov/oscal-content` tag v1.6.0 (`NIST_SP-800-53_rev5_catalog-min.json`, 4.9 MB). I used
+  it instead of the PDF because control IDs, statements and discussion are structured, so there
+  are no PDF extraction errors. Public domain.
+  - Families AC, AU, IA, SC and SI give **120 non-withdrawn base controls**, one document each.
+  - Sections: Control (the statement, with parameters rendered as in the publication:
+    "[Assignment: organization-defined ...]" and "[Selection (one or more): ...]"), Discussion
+    (plus related controls), and one section per non-withdrawn enhancement.
+  - SP 800-53A assessment objectives and methods are skipped. 622 chunks.
+- The downloader now keeps the original `retrieved_at` when a re-download yields the locked
+  bytes, so a fresh clone reproduces the frozen snapshot.
+
+### Key rotation (item 1, done after the team member confirmed the new key)
+- Before rotation, the manifest built in this phase (signed with the old key) was copied out of
+  the repo. With the new key in `.env` (checked: git-ignored, hex, at least 32 bytes; the key was
+  never printed or logged), `build_index.py` found that the existing manifest's signature no
+  longer verified and rebuilt the index (fail closed: no shortcut that re-signs without
+  re-verifying content).
+- Results, with the new key:
+  - the new manifest verifies (1,897 entries);
+  - the old-key manifest of the same corpus is rejected ("manifest signature does not verify");
+  - the Phase 1 manifest is rejected too.
+- The old and new manifests have identical entries, corpus snapshot, fingerprint and counts, so
+  the rejection comes from the key alone. The re-embedded index also reproduced the same
+  `content_digest`, and the snapshot still matches the frozen value.
+- The sanity check output after rotation is identical to the output before it.
+
+### 5. Rebuild, sanity check and freeze
+- **Index:** 997 documents, **1,897 chunks** (tier1 1,795, tier2 74, restricted 28).
+  - By source: ATT&CK 789, SP 800-53 622, CWE 168, community notes 74, OWASP 2021 63, CSF 58,
+    NVD 50, OWASP LLM 45, restricted 28.
+  - Longest chunk 509 bge tokens. 1,208 of the 1,217 Phase 1 chunk IDs are unchanged (the 9
+    changes are all CSF, described above).
+- **Sanity check** (`scripts/sanity_recall.py`, production retriever with the boost; dense-only
+  rank to depth 50 shown for comparison):
+  - **Recall@5 = 10/10 = 1.00 on s01-s10** (the Phase 1 set) and 14/14 with the four queries
+    added in this phase (s11-s14, labels written before running).
+  - **s07 (CVE-2014-7169): rank 5 in Phase 1, now rank 1** (dense only: 5).
+  - **s03 (six CSF Functions): rank 3 in Phase 1, now rank 4** (dense only: 4). The TOC chunks
+    are gone, but the cleaned Abstract and two Preface chunks now rank above the core section.
+    I did not tune this further, because the sanity queries are not a tuning set. Dropping the
+    Abstract and Preface would change the frozen corpus.
+  - s13 (CWE-787) stays at rank 1. s14 (T1566.001) goes from beyond rank 50 under dense retrieval
+    alone to rank 1.
+- **Freeze.** The corpus snapshot is SHA-256 over the canonical JSON (sorted keys, compact) of:
+  - `sources`: URL → SHA-256 from `data/sources.lock.json`,
+  - `chunk_ids`: sorted,
+  - `manifest_entries`: the full entries, which also cover the authored Tier 2 and restricted
+    files through their chunk hashes.
+
+  It does not depend on the manifest key, the signature, `created_at` or the embedding bytes, so
+  it survives key rotation and other machines.
+  - The snapshot is signed into the manifest as `corpus_snapshot` and set as
+    `index.frozen_snapshot` in `config/settings.yaml`.
+  - `build_index.py` logs and prints a WARNING if the built snapshot differs, and an integration
+    test checks the manifest against the frozen value.
+  - Idempotent builds now also require the stored manifest entries to match, not only the
+    fingerprint.
+- **Frozen corpus snapshot: `c8ff3dd878138141fa1ba295e7c677f1f984c0cec7001a8c0bf522cecb58430e`**
+  <!-- pragma: allowlist secret -->. Produced by `scripts/build_index.py` on 2026-11-04 from the
+  phase 1.1 working tree (parent commit 8b391b2), manifest v2.
+- **Limitation:** NVD records and the OWASP LLM files are fetched from mutable URLs (the live NVD
+  API and the `main` branch). A team member who re-downloads instead of copying `data/raw/` may
+  get different bytes. The warning then fires, which is its purpose. Share `data/raw/` within the
+  team; `download_sources.py` verifies it against the committed lock.

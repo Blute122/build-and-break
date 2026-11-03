@@ -108,3 +108,28 @@ def test_chunk_ids_are_reproducible_from_the_sources(embedder, manifest) -> None
     )
     ids = {c.chunk_id for d in docs for c in chunker.chunk(d)}
     assert ids and ids <= set(manifest["entries"])
+
+
+STRUCTURED_ID_SOURCES = {"nvd-cves", "cwe-top25-2025", "mitre-attack-enterprise", "owasp-llm-2025"}
+
+
+def test_canonical_ids_only_on_tier1_structured_sources(manifest) -> None:
+    for chunk_id, entry in manifest["entries"].items():
+        if entry["canonical_id"]:
+            assert entry["tier"] == "tier1", chunk_id
+            assert entry["source"] in STRUCTURED_ID_SOURCES, chunk_id
+        elif entry["source"] in {"nvd-cves", "owasp-llm-2025"}:
+            pytest.fail(f"{chunk_id}: every NVD and OWASP LLM chunk should carry its ID")
+
+
+def test_index_metadata_agrees_with_manifest_canonical_ids(store, manifest) -> None:
+    records = store.get(include=["metadatas"])
+    for chunk_id, meta in zip(records["ids"], records["metadatas"], strict=True):
+        assert meta.get("canonical_id", "") == manifest["entries"][chunk_id]["canonical_id"]
+
+
+def test_built_corpus_is_the_frozen_snapshot(manifest) -> None:
+    frozen = SETTINGS.index.frozen_snapshot
+    if frozen is None:
+        pytest.skip("corpus not frozen yet")
+    assert manifest["corpus_snapshot"] == frozen

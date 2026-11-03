@@ -1,4 +1,5 @@
-"""Signed provenance manifest: chunk_id -> {sha256, tier, source, url, retrieved_at} (§7.4).
+"""Signed provenance manifest: chunk_id -> {sha256, tier, source, url, retrieved_at,
+canonical_id} (§7.4; canonical_id added in phase 1.1 for the exact-ID boost).
 
 The signature is HMAC-SHA256 over the canonical JSON (sorted keys, no whitespace, UTF-8) of every
 field except ``signature``. The clean manifest is signed with ``BNB_MANIFEST_KEY`` from ``.env``;
@@ -24,14 +25,15 @@ from dotenv import dotenv_values
 
 from bnb.config import REPO_ROOT
 from bnb.ingest.chunker import Chunk, sha256_text
+from bnb.ingest.ids import CANONICAL, CANONICAL_ID_TIER
 
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2  # v2 (phase 1.1): entries carry canonical_id
 KEY_ENV = "BNB_MANIFEST_KEY"
 MIN_KEY_BYTES = 32
 KINDS = {"clean", "test"}
 ALG = "HMAC-SHA256"
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-ENTRY_FIELDS = {"sha256", "tier", "source", "url", "retrieved_at"}
+ENTRY_FIELDS = {"sha256", "tier", "source", "url", "retrieved_at", "canonical_id"}
 
 
 class ManifestError(Exception):
@@ -92,6 +94,7 @@ def build_manifest(
             "source": c.source_id,
             "url": c.url,
             "retrieved_at": c.date,
+            "canonical_id": c.canonical_id,
         }
         for c in chunks
     }
@@ -161,6 +164,9 @@ def verify_manifest(
             or not HEX64.match(str(entry.get("sha256", "")))
         ):
             raise ManifestError(f"malformed manifest entry for {chunk_id}")
+        canonical = entry["canonical_id"]
+        if canonical and (entry["tier"] != CANONICAL_ID_TIER or not CANONICAL.match(canonical)):
+            raise ManifestError(f"{chunk_id}: canonical IDs are allowed only on Tier 1 chunks")
     return manifest
 
 

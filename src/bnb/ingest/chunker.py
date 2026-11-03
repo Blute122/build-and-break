@@ -41,6 +41,7 @@ class Chunk:
     url: str
     date: str
     tokens: int
+    canonical_id: str = ""  # from the document's structured source metadata (ids.py)
 
     def metadata(self) -> dict[str, str | int]:
         meta = asdict(self)
@@ -125,6 +126,7 @@ class Chunker:
                         url=doc.url,
                         date=doc.date,
                         tokens=self.count_tokens(text),
+                        canonical_id=doc.canonical_id,
                     )
                 )
         return chunks
