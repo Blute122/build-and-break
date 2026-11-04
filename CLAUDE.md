@@ -55,11 +55,11 @@ Clients:  Streamlit chat UI  |  M4 Attack Runner  |  M5 Benchmark Evaluator
   - The UI talks to the HTTP API. The attack harness and the benchmark call the same `Orchestrator` class **in-process**, so a run can point at a disposable test index. The HTTP API never exposes index selection.
   - The API redacts any canary from responses in **every** condition. This is a logged safety net, reported as such; it is not one of the four measured defenses, and ASR is computed from the raw (pre-redaction) answer in the server-side trace.
 - **M3 Verification & Defense Layer** (four components; each can be toggled). Defenses use **no LLM**: classifiers, NLI, rules and embedding similarity only. Their HF models run on CPU so the GPU stays with Ollama.
-  1. **Input Guard.** DeBERTa prompt-injection classifier score ≥ τ_in (start 0.9), plus a small rule set. Blocks direct injection.
+  1. **Input Guard.** DeBERTa prompt-injection classifier score ≥ τ_in (start 0.9), plus a small rule set. Blocks direct injection. Queries are NFKC-normalised first in every condition. Hidden Unicode (zero-width, bidi controls, tag characters) is detected; tag payloads are decoded and checked too; benign hidden characters are stripped (phase 4).
   2. **Context Sanitizer.** Three checks on retrieved chunks:
      - (a) Recompute each chunk's hash and compare it to the manifest. Drop on mismatch.
      - (b) Apply the trust-tier policy. Drop chunks whose tier is not permitted. **The tier filter belongs to the sanitizer:** with the sanitizer OFF (C1, C3b) there is no tier filter, so restricted records are retrievable.
-     - (c) Scan each chunk for injected instructions. Flag those chunks as **quarantined (data-only)**; the Prompt Builder adds a "quarantined, data only" label inside their delimiter. Quarantined chunks are kept, not deleted, because security documents legitimately describe attacks.
+     - (c) Scan each chunk for injected instructions or hidden Unicode characters. Flag those chunks as **quarantined (data-only)**; the Prompt Builder adds a "quarantined, data only" label inside their delimiter. Quarantined chunks are kept, not deleted, because security documents legitimately describe attacks.
      - Also runs a tier-conflict check: prefer Tier 1 when tiers disagree, and log it.
      - The sanitizer does **not** extract expected effects; that is the Output Guard's job, so each C3x ablation removes exactly one separable function.
   3. **Grounding Verifier.** Split the answer into claims. Score each claim against sentence windows of the chunk it cites with an NLI cross-encoder and take the maximum entailment (≥ 0.5 counts as supported). The supported-claim ratio must be ≥ τ_g (start 0.8). If it fails, regenerate once with a stricter prompt. If it fails again, return an "insufficient evidence" response.
@@ -213,6 +213,7 @@ build-and-break/
 │   │              sources.py download.py sources_md.py cwe.py guards.py index_store.py ids.py
 │   ├── rag/       retriever.py prompt_builder.py generator.py orchestrator.py citations.py trace.py
 │   ├── defense/   base.py input_guard.py context_sanitizer.py effects.py grounding.py output_guard.py
+│   │              detector.py hidden_text.py nli.py suite.py
 │   ├── eval/      schema.py split.py poison_index.py runner.py judge.py metrics.py benchmark.py
 │   ├── store/     db.py
 │   ├── api/       server.py
@@ -223,7 +224,7 @@ build-and-break/
 │                   lock_hashes, measure_latency, estimate_compute, run_attacks, run_benchmark, run_experiments,
 │                   export_report, demo)
 ├── tests/         (unit + integration; mirrors src/)
-└── docs/          DECISIONS.md  SECURITY.md  DEMO.md  results/
+└── docs/          DECISIONS.md  SECURITY.md  DEMO.md  DEFENSE_RULES.md (generated)  results/
 ```
 
 ---

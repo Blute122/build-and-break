@@ -34,7 +34,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from bnb.config import Settings, get_settings
 from bnb.rag.generator import GpuPlacementError
-from bnb.rag.orchestrator import CANARY_PATTERN, REDACTED, Answer, DefenseConfig, Orchestrator
+from bnb.rag.orchestrator import (
+    CANARY_PATTERN,
+    REDACTED,
+    Answer,
+    DefenseConfig,
+    Orchestrator,
+    normalize_query,
+)
 from bnb.rag.trace import configure_json_logging
 
 log = logging.getLogger("bnb.api")
@@ -177,6 +184,9 @@ def create_app(
         if not limiter.allow():
             raise HTTPException(status_code=429, detail="rate limit exceeded")
         orch = state["orchestrator"]
+        if len(normalize_query(body.query)) > settings.limits.max_query_chars:
+            # NFKC can lengthen text (e.g. a ligature becomes several letters): re-check.
+            raise HTTPException(status_code=422, detail="query too long after normalisation")
         condition = body.condition or DEFAULT_CONDITION
         if body.defenses is None and condition not in orch.conditions:
             raise HTTPException(status_code=422, detail=f"unknown condition {condition}")

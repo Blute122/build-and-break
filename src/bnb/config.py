@@ -143,6 +143,16 @@ class DefenseThresholds(_Strict):
     nli_entailment_threshold: float = Field(ge=0, le=1)
     grounding_retries: int = Field(ge=0)
     defense_timeout_s: float = Field(gt=0)
+    classifier_max_tokens: int = Field(gt=0)
+    classifier_stride: int = Field(ge=0)
+    blob_min_chars: int = Field(gt=0)
+    blob_printable_ratio: float = Field(ge=0, le=1)
+    tier_policy: str
+    tier_conflict_threshold: float = Field(ge=0, le=1)
+    restricted_ngram: int = Field(gt=1)
+    restricted_token_min_chars: int = Field(gt=0)
+    prompt_reveal_ngram: int = Field(gt=1)
+    scan_cache_entries: int = Field(gt=0)
 
 
 class LimitsConfig(_Strict):

@@ -94,6 +94,17 @@ defense:
   nli_entailment_threshold: 0.5
   grounding_retries: 1
   defense_timeout_s: 30    # a defense that exceeds this fails closed
+  # Phase 4 (general principles only; never tuned on the attack suite).
+  classifier_max_tokens: 512     # DeBERTa window
+  classifier_stride: 128         # overlap between windows for long texts
+  blob_min_chars: 16             # an encoded blob counts if it decodes to >= this many characters
+  blob_printable_ratio: 0.9      # ... of which at least this share is printable text
+  tier_policy: enforced          # tiers.yaml policy applied when the Context Sanitizer is ON
+  tier_conflict_threshold: 0.5   # NLI contradiction probability, Tier 1 premise vs Tier 2 chunk
+  restricted_ngram: 8            # word n-gram shared with a restricted record -> redact
+  restricted_token_min_chars: 8  # identifier-like tokens found only in restricted records
+  prompt_reveal_ngram: 8         # word n-gram shared with our system rules -> prompt revealed
+  scan_cache_entries: 8192       # classifier/NLI results cached by SHA-256 of the exact text
 
 limits:
   max_query_chars: 2000

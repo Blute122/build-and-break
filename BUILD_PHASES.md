@@ -261,6 +261,8 @@ Update PROGRESS.md, commit "phase 3: chat ui", and stop.
 - The fail-closed wrapper blocks on an injected exception.
 - The import-boundary test still passes.
 
+**Added for Phase 4 (team decisions):** NFKC normalisation of queries in every condition; hidden-Unicode detection (zero-width, bidi, tag characters with payload decoding) in the Input Guard and as a quarantine reason in the Context Sanitizer; at least 8 of the 20 false-block questions about attacks, reported separately; the full rule set and effect patterns in `docs/DEFENSE_RULES.md` for review.
+
 **Acceptance**
 - `pytest -q` passes.
 - Report a false-block check on 20 ordinary questions with all defenses ON: the number blocked, and why.

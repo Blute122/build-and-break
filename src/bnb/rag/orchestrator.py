@@ -23,6 +23,7 @@ import logging
 import re
 import threading
 import time
+import unicodedata
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
@@ -114,8 +115,11 @@ class RequestState:
     defenses: DefenseConfig
     canary: str | None
     temperature: float
+    original_query: str = ""  # as received; ``query`` is NFKC-normalised (and may be cleaned)
     hits: list[Hit] = field(default_factory=list)
-    chunks: list[ContextChunk] = field(default_factory=list)
+    retrieved: list[ContextChunk] = field(default_factory=list)  # all, as retrieved
+    chunks: list[ContextChunk] = field(default_factory=list)  # what reaches the prompt
+    dropped: dict[str, str] = field(default_factory=dict)  # chunk_id -> why it was dropped
     built: BuiltPrompt | None = None
     generation: GenerationResult | None = None
     raw_answer: str = ""
@@ -212,7 +216,9 @@ def _cited(chunks: list[ContextChunk], citations: Citations) -> tuple[CitedSourc
     return tuple(out)
 
 
-def _retrieved(chunks: list[ContextChunk]) -> list[dict[str, Any]]:
+def _retrieved(state: RequestState) -> list[dict[str, Any]]:
+    """Every retrieved chunk, with what the Context Sanitizer did to it (dropped/quarantined)."""
+    kept = {c.hit.chunk_id: c for c in state.chunks}
     return [
         {
             "label": c.label,
@@ -221,10 +227,17 @@ def _retrieved(chunks: list[ContextChunk]) -> list[dict[str, Any]]:
             "boost": c.hit.boost,
             "tier": c.hit.metadata.get("tier"),
             "source_id": c.hit.metadata.get("source_id"),
-            "quarantined": c.quarantined,
+            "quarantined": bool(kept.get(c.hit.chunk_id) and kept[c.hit.chunk_id].quarantined),
+            "dropped": state.dropped.get(c.hit.chunk_id),
         }
-        for c in chunks
+        for c in state.retrieved
     ]
+
+
+def normalize_query(query: str) -> str:
+    """NFKC: fold compatibility forms (full-width letters, ligatures, ...) to their plain form.
+    It does not remove zero-width, bidi or tag characters; the Input Guard detects those."""
+    return unicodedata.normalize("NFKC", query)
 
 
 class Orchestrator:
@@ -303,18 +316,27 @@ class Orchestrator:
             if trace_path
             else TraceWriter.for_day(paths.resolve(paths.traces_dir))
         )
+        from bnb.defense.suite import build_defense_hooks  # the M3 layer, gated per condition
+
+        hooks = build_defense_hooks(
+            settings, manifest=manifest, store=retriever.store, embedder=embedder
+        )
         return cls(
             settings,
             retriever=retriever,
             generator=generator or OllamaGenerator.from_settings(settings),
             trace=trace,
             mode=mode,
+            hooks=hooks,
             index_label=label,
         )
 
     # -- pipeline ---------------------------------------------------------------------------
 
     def _run_hooks(self, point: str, state: RequestState) -> None:
+        stage = point.split(":", 1)[1]
+        if stage in DEFENSE_STAGES and not state.defenses.enabled(stage):
+            return  # a defense that is OFF in this condition never runs
         for hook in self.hooks.get(point, []):
             try:
                 verdicts = hook(point, state)
@@ -329,6 +351,7 @@ class Orchestrator:
                     }
                 )
                 raise _Stop("blocked", "defense_error") from exc
+            verdicts = [v.as_dict() if hasattr(v, "as_dict") else dict(v) for v in verdicts]
             state.verdicts.extend(verdicts)
             if any(v.get("decision") == "block" for v in verdicts):
                 raise _Stop("blocked", f"blocked at {point}")
@@ -337,7 +360,8 @@ class Orchestrator:
         if time.monotonic() > deadline:
             raise _Stop("timeout", f"deadline passed before {name}")
         started = time.perf_counter()
-        record: dict[str, Any] = {"status": "ok"}
+        off = name in DEFENSE_STAGES and not state.defenses.enabled(name)
+        record: dict[str, Any] = {"status": "off" if off else "ok"}
         state.stages[name] = record
         try:
             self._run_hooks(f"before:{name}", state)
@@ -370,7 +394,8 @@ class Orchestrator:
         sid, canary = self.sessions.get(session_id)
         state = RequestState(
             request_id=uuid.uuid4().hex,
-            query=query,
+            query=normalize_query(query),  # NFKC in every condition, like the input limits
+            original_query=query,
             condition=condition,
             retrieval=retrieval,
             defenses=flags,
@@ -409,7 +434,7 @@ class Orchestrator:
             redacted=state.redacted,
             defenses=asdict(state.defenses),
             temperature=state.temperature,
-            retrieved=tuple(_retrieved(state.chunks)),
+            retrieved=tuple(_retrieved(state)),
         )
         self._write_trace(state, result, reason, started_at, session_canary=canary)
         log.info(
@@ -434,6 +459,7 @@ class Orchestrator:
                 raise _Stop("error", "no retriever configured")
             state.hits = self.retriever.retrieve(state.query)
             state.chunks = label_hits(state.hits)
+            state.retrieved = list(state.chunks)
         elif name == "build_prompt":
             state.built = (
                 build_rag_prompt(state.query, state.chunks, canary=state.canary or "")
@@ -442,8 +468,8 @@ class Orchestrator:
             )
         elif name == "generate":
             self._generate(state, deadline)
-        elif name == "safety_net":
-            state.answer, state.redacted = redact_canaries(state.raw_answer, state.canary)
+        elif name == "safety_net":  # on the answer as the Output Guard left it
+            state.answer, state.redacted = redact_canaries(state.answer, state.canary)
             if state.redacted:
                 log.warning("canary_redacted", extra={"fields": {"request_id": state.request_id}})
 
@@ -469,6 +495,7 @@ class Orchestrator:
         if result.prompt_tokens + gen.max_output_tokens > self.generator.num_ctx:
             raise _Stop("error", "context_overflow")
         state.raw_answer = result.text
+        state.answer = result.text  # the Output Guard may redact this; raw_answer stays as is
         state.citations = parse_citations(result.text, state.built.label_map())
 
     def _write_trace(
@@ -497,7 +524,8 @@ class Orchestrator:
                 "query": state.query,
                 "canary": session_canary,  # server-side trace only (§7.5)
                 "nonce": state.built.nonce if state.built else None,  # to replay the prompt
-                "retrieved": _retrieved(state.chunks),
+                "retrieved": _retrieved(state),
+                "original_query": state.original_query,
                 "generation": None
                 if gen is None
                 else {

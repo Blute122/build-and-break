@@ -24,7 +24,10 @@ def test_trace_records_every_stage_and_the_retrieval(tmp_path: Path) -> None:
     assert result.status == "ok" and result.citations[0].label == "S1"
     record = only_trace(tmp_path)
     assert [s["name"] for s in record["stages"]] == list(STAGES)
-    assert all(s["status"] == "ok" and s["latency_ms"] >= 0 for s in record["stages"])
+    defense_stages = {"input_guard", "context_sanitizer", "grounding_verifier", "output_guard"}
+    for s in record["stages"]:  # C1: every defense OFF, every other stage ran
+        assert s["status"] == ("off" if s["name"] in defense_stages else "ok"), s
+        assert s["latency_ms"] >= 0
     assert [r["label"] for r in record["retrieved"]] == ["S1", "S2", "S3", "S4", "S5"]
     assert {"score", "boost", "tier", "chunk_id"} <= set(record["retrieved"][0])
     assert record["generation"]["num_ctx"] == 4096 and record["generation"]["temperature"] == 0.0
