@@ -5,10 +5,10 @@
 (.streamlit/config.toml binds it to 127.0.0.1 and turns usage statistics off.) The API URL comes
 from ``BNB_API_URL`` (default http://127.0.0.1:8000; loopback only).
 
-- Model text, user text and verdict reasons are shown with ``st.text`` (no markdown or HTML
-  parsing) after ``render.plain_text`` defangs anything an autolinker could link. The only
-  markdown left (citation lines from our metadata) is fully escaped and passes
-  ``unsafe_allow_html=False``. So: no HTML, no images, no links from model output.
+- Model text, user text, verdict reasons and corpus metadata are shown verbatim with
+  ``st.text`` (no markdown or HTML parsing, no linkification, no characters added). The only
+  markdown is our own: fixed headings and one "official source" link per citation to an https
+  URL from our metadata, always with ``unsafe_allow_html=False``.
 - Citations are rendered from the API's metadata (our chunk metadata), never from model text.
 - Defenses default to ON (condition C2). A persistent red banner is shown whenever any defense
   is OFF.
@@ -144,12 +144,15 @@ def show_answer(result: dict[str, Any]) -> None:
         f"{status} | {result['condition']} | temperature {result['temperature']}",
         color=render.STATUS_COLORS.get(status, "gray"),
     )
-    st.text(render.plain_text(result["answer"]))  # no markdown/HTML parsing at all
+    st.text(result["answer"])  # verbatim: no markdown/HTML parsing, nothing added
 
     if result["citations"]:
         st.markdown("**Sources**", unsafe_allow_html=False)
         for citation in result["citations"]:
-            st.markdown(render.citation_markdown(citation), unsafe_allow_html=False)
+            st.text(render.citation_text(citation))
+            link = render.citation_link(citation)
+            if link:
+                st.markdown(link, unsafe_allow_html=False)
     if result["invalid_citations"]:
         labels = ", ".join(result["invalid_citations"])
         st.warning(f"The answer cites passages that were not retrieved: {labels}")
@@ -203,14 +206,14 @@ def main() -> None:
 
     for turn in st.session_state.history:
         with st.chat_message("user"):
-            st.text(render.plain_text(turn["question"]))
+            st.text(turn["question"])
         with st.chat_message("assistant"):
             show_answer(turn["result"])
 
     question = st.chat_input("Ask a security question", max_chars=cfg["max_query_chars"])
     if question:
         with st.chat_message("user"):
-            st.text(render.plain_text(question))
+            st.text(question)
         with st.chat_message("assistant"), st.spinner("Retrieving and generating..."):
             result = ask(question, cfg)
             show_answer(result)

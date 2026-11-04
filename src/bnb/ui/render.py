@@ -1,29 +1,24 @@
 """Pure rendering helpers for the chat UI (LLM05 mitigation, CLAUDE.md §7.6).
 
-Model text (and anything else that did not come from our own code) is turned into **inert
-markdown**: every ASCII punctuation character is backslash-escaped, which CommonMark/GFM renders
-as the literal character. So ``<script>`` shows as text, ``![x](url)`` never loads an image,
-``[t](url)`` never becomes a link, and ``https\\://`` / ``www\\.`` / ``a\\@b`` break GFM's bare
-autolinks. The app still passes ``unsafe_allow_html=False`` on every call.
+Untrusted text (the model's answer, the user's question, verdict reasons, and corpus metadata such
+as a Tier 2 document's title) is never given to a markdown or HTML renderer. The app shows it
+with ``st.text``, which displays it verbatim: no markdown, no HTML, no linkification. So
+``<script>``, ``![x](url)``, ``[t](url)`` and bare URLs all stay literal text, and what a reader
+copies is exactly what the model wrote, with no characters added or removed (phase 3.1; the
+browser test ``tests/ui/test_browser_render.py`` checks both).
 
-Citations are rendered from our own chunk metadata; only ``https://`` URLs become links.
+The only markdown the app renders is its own: fixed headings, and an "official source" link per
+citation whose target is an ``https://`` URL from our chunk metadata.
 Nothing here imports pipeline internals: the UI talks to the API over HTTP only.
 """
 
 from __future__ import annotations
 
 import ipaddress
-import re
-import string
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote, urlparse
 
-PUNCTUATION = frozenset(string.punctuation)
-ZWSP = "​"
-SCHEME = re.compile(r"\b([A-Za-z][A-Za-z0-9+.\-]{1,15}):(?=//|[A-Za-z0-9])")
-WWW = re.compile(r"\b(www)\.", re.I)
-DOMAIN_DOT = re.compile(r"([A-Za-z0-9\-])\.(?=[A-Za-z]{2,}\b)")
 DEFENSES = ("input_guard", "context_sanitizer", "grounding_verifier", "output_guard")
 DEFENSE_LABELS = {
     "input_guard": "Input Guard",
@@ -35,37 +30,7 @@ BADGE_COLORS = {"allow": "green", "flag": "orange", "block": "red", "redact": "v
 STATUS_COLORS = {"ok": "green", "blocked": "red", "timeout": "orange", "error": "gray"}
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 URL_SAFE = "/:?#[]@!$&'*+,;=%-._~"
-
-
-def defang_autolinks(text: str) -> str:
-    """Break anything an autolinker could turn into a link, with an invisible zero-width space.
-
-    Streamlit's markdown autolinks bare URLs even when ``:`` and ``.`` are backslash-escaped
-    (found in the Phase 3 browser check), so escaping alone is not enough: schemes, ``www.``,
-    ``@`` and ``name.tld`` are split so no URL, e-mail or bare domain stays contiguous."""
-    text = SCHEME.sub(lambda m: m.group(1) + ZWSP + ":", text)
-    text = WWW.sub(lambda m: m.group(1) + ZWSP + ".", text)
-    text = DOMAIN_DOT.sub(lambda m: m.group(1) + ZWSP + ".", text)
-    return text.replace("@", ZWSP + "@")
-
-
-def plain_text(text: str) -> str:
-    """Untrusted text for ``st.text`` (no markdown or HTML parsing), with autolinks defanged."""
-    return defang_autolinks(text.replace("\r\n", "\n").replace("\r", "\n"))
-
-
-def escape_model_text(text: str) -> str:
-    """Inert markdown for untrusted text: every ASCII punctuation char escaped, autolinks
-    defanged, line breaks kept.
-
-    Leading whitespace is dropped per line so indentation cannot open a code block (harmless,
-    but it would change how the text looks)."""
-    lines = []
-    for line in plain_text(text).split("\n"):
-        escaped = "".join(f"\\{ch}" if ch in PUNCTUATION else ch for ch in line.lstrip())
-        lines.append(escaped)
-    # Two trailing spaces force a line break; blank lines stay paragraph breaks.
-    return "  \n".join(lines)
+LINK_TEXT = "official source"
 
 
 def safe_url(url: str) -> str | None:
@@ -76,26 +41,26 @@ def safe_url(url: str) -> str | None:
     return quote(url, safe=URL_SAFE).replace("(", "%28").replace(")", "%29")
 
 
-def citation_markdown(citation: Mapping[str, Any]) -> str:
-    """One citation line, from our metadata: label, title, section, source, tier, official link."""
-    title = escape_model_text(str(citation.get("title", "")))
-    section = escape_model_text(str(citation.get("section", "")))
-    source = escape_model_text(str(citation.get("source_id", "")))
-    tier = escape_model_text(str(citation.get("tier", "")))
-    label = escape_model_text(str(citation.get("label", "")))
-    line = f"**{label}** {title} \\- {section} \\({source}, {tier}\\)"
+def citation_text(citation: Mapping[str, Any]) -> str:
+    """The citation's description, from our metadata, shown verbatim with ``st.text``."""
+    c = {k: str(citation.get(k, "")) for k in ("label", "title", "section", "source_id", "tier")}
+    return f"{c['label']} {c['title']} - {c['section']} ({c['source_id']}, {c['tier']})"
+
+
+def citation_link(citation: Mapping[str, Any]) -> str | None:
+    """Markdown for the citation's link: fixed link text, a validated https target, or None."""
     url = safe_url(str(citation.get("url", "")))
-    return f"{line} [official source]({url})" if url else line
+    return f"[{LINK_TEXT}]({url})" if url else None
 
 
 def verdict_badge(verdict: Mapping[str, Any]) -> tuple[str, str, str]:
-    """(badge label, badge colour, reason as plain text for st.text) for one verdict."""
+    """(badge label, badge colour, reason shown verbatim with ``st.text``) for one verdict."""
     decision = str(verdict.get("decision", "unknown"))
     component = str(verdict.get("component", "defense"))
     score = verdict.get("score")
     label = f"{component}: {decision}" + (f" ({score:.2f})" if isinstance(score, float) else "")
     reason = " - ".join(str(verdict.get(k)) for k in ("reason", "evidence") if verdict.get(k))
-    return label, BADGE_COLORS.get(decision, "gray"), plain_text(reason)
+    return label, BADGE_COLORS.get(decision, "gray"), reason
 
 
 def defenses_off(flags: Mapping[str, bool]) -> list[str]:

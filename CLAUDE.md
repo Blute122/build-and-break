@@ -166,7 +166,7 @@ Keep source attribution in `data/SOURCES.md` (URL, licence, retrieval date, SHA-
 
 Python 3.11 · Ollama (the installed server version, recorded with every model digest in each run's metadata; `ollama` client 0.6.3) · LangChain 1.4.3, langchain-community 0.4.2, langchain-text-splitters 1.1.3, langchain-chroma 1.1.0, langchain-ollama 1.1.0 · ChromaDB 1.5.9 · PyTorch 2.14.1 (CUDA build) · Transformers 5.19.0 · sentence-transformers 6.1.0 · datasets 5.1.0 · pandas 3.0.6 · NumPy 2.4.6 · mitreattack-python 6.2.1 · pypdf 6.19.0 · scikit-learn 1.9.1 · Matplotlib 3.11.2 · Streamlit 1.65.0 · FastAPI 0.142.2 (+ uvicorn) · garak 0.17.0 · SQLite (stdlib) · pytest · ruff.
 
-Also approved: pyyaml, python-dotenv, httpx, beautifulsoup4, sentencepiece, protobuf, pydantic (via FastAPI). Dev: pip-tools, detect-secrets, pip-audit, pytest, ruff. No gitleaks.
+Also approved: pyyaml, python-dotenv, httpx, beautifulsoup4, sentencepiece, protobuf, pydantic (via FastAPI). Dev: pip-tools, detect-secrets, pip-audit, pytest, ruff, Playwright (phase 3.1; browser rendering test; drives the system Edge, no browser download). No gitleaks.
 
 **Installation:**
 - Create the venv with `py -3.11 -m venv .venv` and use `.venv\Scripts\python.exe` explicitly everywhere.

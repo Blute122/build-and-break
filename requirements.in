@@ -45,3 +45,4 @@ detect-secrets
 pip-audit
 pytest
 ruff
+playwright==1.64.1   # dev only: browser-level UI rendering test (phase 3.1); drives the system Edge

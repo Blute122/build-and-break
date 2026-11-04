@@ -718,3 +718,37 @@ The spec's panels need these; none exposes chunk text, the index or the canary.
   text.
 - Until Phase 4 there are no verdicts, so the panel says so. The colour mapping is unit-tested
   but has not been seen live.
+
+## 2026-11-04 — Phase 3.1: verbatim plain-text rendering, browser-level rendering test
+
+- **The zero-width-character workaround is removed.** Model text, user text, verdict reasons and
+  citation metadata (title, section, source, tier) are shown with `st.text`, unmodified: no
+  markdown, no HTML, no linkification, and nothing added. The escaped `st.html` alternative was
+  not needed, because `st.text` verifiably produces no `<a>`, `<img>` or `<script>` (below).
+- **The only markdown left is our own:** fixed headings, and per citation one
+  `[official source](<https URL from our metadata>)` link (`render.citation_link`: https only,
+  percent-encoded). Its text is fixed and its target is validated.
+- **Browser test `tests/ui/test_browser_render.py`** (integration, about 12 s):
+  - Setup: a fake API in-process on 127.0.0.1 serves a canned response (a bare URL, `www.`, an
+    e-mail, a markdown link, a markdown image, `<script>`, an `<img onerror>`, a raw `<a>`, an
+    indented line with `**bold**`, and "LLM01:2025"). The real Streamlit app runs as a child
+    process, and headless Edge drives it through Playwright.
+  - The test types an equally hostile question, then asserts:
+    - the two chat messages contain no `<img>`, `<script>` or `<iframe>`;
+    - the only `<a>` is our citation link;
+    - no injected script or handler ran;
+    - the browser-selection ("copied") text of the answer, the question and the verdict reason
+      equals the original exactly, with no invisible characters;
+    - the citation title (a Tier 2 title containing a URL and an image) is inert text.
+  - **Negative control:** temporarily rendering the answer with `st.markdown` makes the test
+    fail, listing autolinks for the bare URL, `www.`, the e-mail and the markdown link. So the
+    test detects the failure the unit tests once missed.
+- **Playwright 1.64.1** (approved, dev only) is in `requirements.in` and hash-pinned in
+  `requirements.txt`. It added `greenlet 3.5.6` and `pyee 13.0.1`; no other pin changed (195
+  pins).
+  - It drives the **system Microsoft Edge** (`channel="msedge"`), so no Playwright browser
+    binary is downloaded (that download could not be hash-pinned). If Edge is missing, the test
+    skips.
+- The test starts Streamlit with `subprocess.Popen` and a fixed argv (`python -m streamlit run
+  src/bnb/ui/chat_app.py ...`). This is the app under test, not payload or model output, so it
+  is within §7.1, and the call is marked `noqa: S603` with that reason.

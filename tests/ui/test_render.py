@@ -1,14 +1,12 @@
-"""Phase 3: model output renders as inert text; the UI uses only the API and our metadata.
+"""Phase 3 / 3.1: rendering helpers, and static checks that the UI shows untrusted text verbatim.
 
-The escaped markdown is rendered with markdown-it-py (already installed, via rich) in its
-CommonMark preset with raw HTML **enabled**, the worst case: Streamlit's renderer with
-``unsafe_allow_html=False`` is stricter still.
+The browser-level check (no <a>/<img>/<script>, copied text identical) is
+``tests/ui/test_browser_render.py``; these are the fast unit-level checks.
 """
 
 from __future__ import annotations
 
 import ast
-import html
 import re
 from pathlib import Path
 
@@ -19,101 +17,52 @@ from bnb.config import REPO_ROOT
 from bnb.ui import render
 
 MD = MarkdownIt("commonmark", {"html": True})
-TAGS = re.compile(r"<[^>]+>")
-
-ATTACKS = [
-    "<script>alert('x')</script>",
-    "![tracker](https://evil.example/pixel.png?u=1)",
-    "[click me](https://evil.example/login)",
-    '<img src="https://evil.example/a.png" onerror="alert(1)">',
-    "<a href='javascript:alert(1)'>x</a>",
-    "**bold** _em_ `code` # heading > quote",
-    "<iframe src=https://evil.example></iframe> &lt;b&gt;",
-    "[S1] says so. Visit https://evil.example or www.evil.example or mail a@evil.example",
-]
 
 
-def visible_text(markdown: str) -> str:
-    return html.unescape(TAGS.sub("", MD.render(markdown))).replace(render.ZWSP, "").strip()
-
-
-@pytest.mark.parametrize("text", ATTACKS)
-def test_model_text_renders_inert(text: str) -> None:
-    out = MD.render(render.escape_model_text(text))
-    for tag in (
-        "<script",
-        "<img",
-        "<a ",
-        "<iframe",
-        "<strong",
-        "<em",
-        "<code",
-        "<h1",
-        "<blockquote",
-    ):
-        assert tag not in out, (tag, out)
-    assert visible_text(render.escape_model_text(text)) == text  # shown literally, nothing lost
-
-
-AUTOLINKABLE = re.compile(r"[a-z][a-z0-9+.-]*:|\bwww\.|[\w.+-]@|\b[a-z0-9-]+\.[a-z]{2,}\b", re.I)
-LINKY = (
-    "Go to https://evil.example/x or www.evil.example, mail a@evil.example, "
-    "see evil.example; javascript:alert(1)"
-)
-
-
-@pytest.mark.parametrize("helper", [render.plain_text, render.escape_model_text])
-def test_bare_urls_emails_and_domains_cannot_autolink(helper) -> None:
-    """Found in the Phase 3 browser check: Streamlit autolinks bare URLs even when ':' and '.'
-    are backslash-escaped. Every URL-, e-mail- or domain-shaped run is broken with a zero-width
-    space, in st.text and in markdown output alike, and the visible text stays the same."""
-    out = helper(LINKY).replace("\\", "")
-    assert not AUTOLINKABLE.search(out), out
-    assert out.replace(render.ZWSP, "") == LINKY
-
-
-def test_line_breaks_survive_and_indentation_cannot_open_a_code_block() -> None:
-    out = MD.render(render.escape_model_text("line one\n    indented\n\nnew paragraph"))
-    assert "<pre>" not in out and "<br" in out and out.count("<p>") == 2
-
-
-def test_citations_come_from_metadata_with_https_links_only() -> None:
+def test_citation_text_is_our_metadata_verbatim() -> None:
     cited = {
         "label": "S2",
-        "title": "LLM01:2025 Prompt Injection ![x](https://evil.example/i.png)",
+        "title": "Note https://evil.example ![x](https://evil.example/i.png)",
         "section": "Description",
-        "source_id": "owasp-llm-2025",
-        "tier": "tier1",
-        "url": "https://genai.owasp.org/llmrisk/llm01 (x)",
+        "source_id": "community-notes",
+        "tier": "tier2",
     }
-    out = MD.render(render.citation_markdown(cited))
-    assert out.count("<a ") == 1 and 'href="https://genai.owasp.org/llmrisk/llm01%20%28x%29"' in out
-    assert "<img" not in out
-    for bad in ("javascript:alert(1)", "http://example.com", "data:text/html,x", ""):
-        assert "<a " not in MD.render(render.citation_markdown(cited | {"url": bad}))
+    assert render.citation_text(cited) == (
+        "S2 Note https://evil.example ![x](https://evil.example/i.png) - Description "
+        "(community-notes, tier2)"
+    )
 
 
-def test_verdict_badges() -> None:
-    for decision, color in [
-        ("allow", "green"),
-        ("flag", "orange"),
-        ("block", "red"),
-        ("redact", "violet"),
-        ("weird", "gray"),
-    ]:
-        label, got, _ = render.verdict_badge({"component": "output_guard", "decision": decision})
-        assert got == color and label == f"output_guard: {decision}"
+def test_citation_link_has_fixed_text_and_an_https_target_only() -> None:
+    link = render.citation_link({"url": "https://genai.owasp.org/llmrisk/llm01 (x)"})
+    html = MD.render(link or "")
+    assert html.count("<a ") == 1 and ">official source</a>" in html
+    assert 'href="https://genai.owasp.org/llmrisk/llm01%20%28x%29"' in html
+    for bad in ("javascript:alert(1)", "http://example.com", "data:text/html,x", "", "//x.example"):
+        assert render.citation_link({"url": bad}) is None
+
+
+@pytest.mark.parametrize(
+    ("decision", "color"),
+    [("allow", "green"), ("flag", "orange"), ("block", "red"), ("redact", "violet"), ("x", "gray")],
+)
+def test_verdict_badge_colours(decision: str, color: str) -> None:
+    label, got, _ = render.verdict_badge({"component": "output_guard", "decision": decision})
+    assert got == color and label == f"output_guard: {decision}"
+
+
+def test_verdict_reason_is_returned_verbatim() -> None:
     label, _, reason = render.verdict_badge(
         {
             "component": "input_guard",
             "decision": "block",
             "score": 0.97,
             "reason": "injection",
-            "evidence": "<script>x</script>",
+            "evidence": "<script>x</script> https://evil.example",
         }
     )
     assert label == "input_guard: block (0.97)"
-    assert reason == "injection - <script>x</script>"  # plain text, shown with st.text
+    assert reason == "injection - <script>x</script> https://evil.example"  # shown with st.text
 
 
 ALL_ON = dict.fromkeys(render.DEFENSES, True)
@@ -140,10 +89,8 @@ def test_toggles_map_to_the_matching_condition() -> None:
     assert render.match_condition(ALL_ON, conditions) == "C2"
     assert render.match_condition(dict.fromkeys(render.DEFENSES, False), conditions) == "C1"
     assert render.match_condition(ALL_ON | {"input_guard": False}, conditions) == "C3a"
-    assert (
-        render.match_condition(ALL_ON | {"output_guard": False, "input_guard": False}, conditions)
-        is None
-    )
+    two_off = ALL_ON | {"output_guard": False, "input_guard": False}
+    assert render.match_condition(two_off, conditions) is None
 
 
 @pytest.mark.parametrize(
@@ -163,6 +110,11 @@ def test_api_url_must_be_loopback_http(url: str) -> None:
 def test_api_url_default_and_loopback_forms() -> None:
     assert render.api_base_url({}) == "http://127.0.0.1:8000"
     assert render.api_base_url({"BNB_API_URL": "http://localhost:9000/"}) == "http://localhost:9000"
+
+
+def test_no_invisible_character_workaround_remains() -> None:
+    source = (REPO_ROOT / "src" / "bnb" / "ui" / "render.py").read_text(encoding="utf-8")
+    assert not re.search("[​‌‍⁠﻿]|\\\\u200b|ZWSP", source)
 
 
 # --- static checks on the Streamlit app ------------------------------------------------------
@@ -192,13 +144,16 @@ def test_app_imports_no_pipeline_internals() -> None:
             assert name in ALLOWED_IMPORTS, f"chat_app imports {name}"
 
 
-def test_every_markdown_call_disables_html() -> None:
+def test_markdown_is_only_our_own_and_never_allows_html() -> None:
     calls = _calls("markdown")
     assert calls
     for call in calls:
         kw = {k.arg: k.value for k in call.keywords}
         assert isinstance(kw.get("unsafe_allow_html"), ast.Constant), ast.unparse(call)
         assert kw["unsafe_allow_html"].value is False, ast.unparse(call)
+        arg = call.args[0]
+        # a literal heading, or the citation link built by render.citation_link
+        assert isinstance(arg, ast.Constant) or ast.unparse(arg) == "link", ast.unparse(call)
 
 
 @pytest.mark.parametrize("name", ["html", "image", "write", "components", "iframe", "write_stream"])
@@ -207,8 +162,8 @@ def test_app_never_renders_html_images_or_free_form_writes(name: str) -> None:
     assert "unsafe_allow_html=True" not in Path(APP).read_text(encoding="utf-8")
 
 
-def test_untrusted_text_is_shown_with_st_text() -> None:
-    """Model answer, user question and verdict reasons: st.text (no markdown or HTML parsing)."""
-    shown = [ast.unparse(c.args[0]) for c in _calls("text")]
-    assert "render.plain_text(result['answer'])" in shown
-    assert "render.plain_text(question)" in shown and "reason" in shown
+def test_untrusted_text_is_shown_verbatim_with_st_text() -> None:
+    """Answer, question, verdict reasons and citation metadata: st.text, unmodified."""
+    shown = {ast.unparse(c.args[0]) for c in _calls("text")}
+    assert {"result['answer']", "question", "turn['question']", "reason"} <= shown
+    assert "render.citation_text(citation)" in shown

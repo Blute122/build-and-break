@@ -9,6 +9,7 @@
 | 2 RAG engine + API | done | `phase 2: rag engine` |
 | 2.1 Pinned GPU split + guard, demo overlay, editable install | done | `phase 2.1: pin num_gpu, gpu guard, demo settings, editable install` |
 | 3 Chat UI | done | `phase 3: chat ui` |
+| 3.1 Verbatim rendering + browser test | done | `phase 3.1: verbatim plain-text rendering, playwright test` |
 | 4 Core defenses | not started | |
 | 5 Mini attack harness (FIRST DEMO) | not started | |
 | 6 Grounding Verifier | not started | |
@@ -16,6 +17,19 @@
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 3.1 — Verbatim plain-text rendering, browser rendering test (2026-11-04)
+
+- Removed the zero-width-character URL workaround. Untrusted text (answer, question, verdict
+  reasons, citation metadata) is shown with `st.text`, verbatim. Citations keep their "official
+  source" link from our metadata.
+- `tests/ui/test_browser_render.py`: Playwright (hash-pinned, dev only) drives the system Edge
+  against the real Streamlit app and a canned fake API. It checks no `<a>`/`<img>`/`<script>`
+  except our citation link, that no script ran, and that copied text equals the original
+  exactly. A negative control (rendering the answer with markdown) makes it fail, as it should.
+- `pytest -q`: see Phase 4 for the current count.
 
 ---
 
@@ -69,8 +83,8 @@ For the live demo, set `$env:BNB_SETTINGS = "config/settings.demo.yaml"` before 
 
 ### Known limitations
 - The defense toggles have no effect yet (Phase 4), so no verdicts have been rendered live.
-- Untrusted text is plain text: the model's own markdown (lists, bold) shows literally. Copied
-  text carries invisible zero-width spaces inside URLs, e-mails and some IDs.
+- Untrusted text is plain text: the model's own markdown (lists, bold) shows literally. (The
+  zero-width spaces of Phase 3 are gone since phase 3.1.)
 - Streamlit reloads `chat_app.py` on edit but not `bnb.ui.render`; restart Streamlit after
   changing the helpers.
 - Chat history lives in the browser session only. A reload starts a new session (and a new
