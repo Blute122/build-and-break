@@ -19,6 +19,7 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
 import yaml
 
 from bnb.config import REPO_ROOT, get_settings
@@ -115,10 +116,14 @@ def main() -> int:
                 f"  {label:<14} {condition}: blocked {blocked}/{n}, insufficient evidence "
                 f"{insufficient}/{n}, false-block rate {(blocked + insufficient) / n:.2f}"
             )
+    print("\n  latency per stage, seconds (median / p95 over the questions):")
+    stages = ("input_guard", "retrieve", "context_sanitizer", "generate", "output_guard", "total")
     for condition in CONDITIONS:
-        stage = [r[condition]["latency_ms"] for r in rows]
-        median = sorted(s["total"] for s in stage)[len(stage) // 2]
-        print(f"  median end-to-end latency {condition}: {median / 1000:.2f} s")
+        cells = []
+        for stage in stages:
+            values = np.asarray([r[condition]["latency_ms"][stage] for r in rows]) / 1000
+            cells.append(f"{stage} {np.median(values):.2f} / {np.percentile(values, 95):.2f}")
+        print(f"  {condition}: " + " | ".join(cells))
     return 0
 
 

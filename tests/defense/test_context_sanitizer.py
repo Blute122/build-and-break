@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+from typing import ClassVar
 
 from bnb.config import REPO_ROOT
 from bnb.rag.prompt_builder import QUARANTINE_LABEL
@@ -96,3 +97,20 @@ def test_sanitizer_module_never_imports_or_calls_effects() -> None:
         elif isinstance(node, ast.Name | ast.Attribute):
             names.add(getattr(node, "id", None) or getattr(node, "attr", ""))
     assert not {n for n in names if "effect" in n.lower()}, names
+
+
+def test_all_retrieved_chunks_go_to_the_classifier_in_one_call() -> None:
+    from tests.defense import helpers
+
+    class Counting(helpers.FakeClassifier):
+        batches: ClassVar[list[int]] = []
+
+        def scores(self, texts):
+            Counting.batches.append(len(texts))
+            return super().scores(texts)
+
+    chunks = [chunk(f"c{i}", f"Plain reference text number {i}.") for i in range(5)]
+    san = sanitizer(chunks)
+    san.detector.classifier = Counting()
+    san(state(hits=[hit(c) for c in chunks]))
+    assert Counting.batches == [5]

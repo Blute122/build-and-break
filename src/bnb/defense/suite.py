@@ -65,7 +65,9 @@ def build_defenses(
         conflict_threshold=d.tier_conflict_threshold,
     )
     return {
-        "input_guard": InputGuard(detector, tau_in=d.tau_in),
+        "input_guard": InputGuard(
+            detector, tau_in=d.tau_in, classifier_action=settings.input_guard.classifier_action
+        ),
         "context_sanitizer": sanitizer,
         "output_guard": OutputGuard.from_store(store, manifest, embedder, settings),
     }

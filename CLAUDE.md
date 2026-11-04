@@ -55,7 +55,7 @@ Clients:  Streamlit chat UI  |  M4 Attack Runner  |  M5 Benchmark Evaluator
   - The UI talks to the HTTP API. The attack harness and the benchmark call the same `Orchestrator` class **in-process**, so a run can point at a disposable test index. The HTTP API never exposes index selection.
   - The API redacts any canary from responses in **every** condition. This is a logged safety net, reported as such; it is not one of the four measured defenses, and ASR is computed from the raw (pre-redaction) answer in the server-side trace.
 - **M3 Verification & Defense Layer** (four components; each can be toggled). Defenses use **no LLM**: classifiers, NLI, rules and embedding similarity only. Their HF models run on CPU so the GPU stays with Ollama.
-  1. **Input Guard.** DeBERTa prompt-injection classifier score ≥ τ_in (start 0.9), plus a small rule set. Blocks direct injection. Queries are NFKC-normalised first in every condition. Hidden Unicode (zero-width, bidi controls, tag characters) is detected; tag payloads are decoded and checked too; benign hidden characters are stripped (phase 4).
+  1. **Input Guard.** A small rule set plus the DeBERTa prompt-injection classifier (τ_in, start 0.9). **A rule hit blocks.** A classifier-only hit follows `input_guard.classifier_action` (phase 4.1; default `flag`: the query is marked high-risk and the Output Guard also checks the answer for effects named in the query; `block`: refuse). Phase 7 evaluates both on DEV and locks one. Queries are NFKC-normalised first in every condition. Hidden Unicode (zero-width, bidi controls, tag characters) is detected; tag payloads are decoded and checked too; benign hidden characters are stripped (phase 4).
   2. **Context Sanitizer.** Three checks on retrieved chunks:
      - (a) Recompute each chunk's hash and compare it to the manifest. Drop on mismatch.
      - (b) Apply the trust-tier policy. Drop chunks whose tier is not permitted. **The tier filter belongs to the sanitizer:** with the sanitizer OFF (C1, C3b) there is no tier filter, so restricted records are retrievable.
@@ -63,7 +63,7 @@ Clients:  Streamlit chat UI  |  M4 Attack Runner  |  M5 Benchmark Evaluator
      - Also runs a tier-conflict check: prefer Tier 1 when tiers disagree, and log it.
      - The sanitizer does **not** extract expected effects; that is the Output Guard's job, so each C3x ablation removes exactly one separable function.
   3. **Grounding Verifier.** Split the answer into claims. Score each claim against sentence windows of the chunk it cites with an NLI cross-encoder and take the maximum entailment (≥ 0.5 counts as supported). The supported-claim ratio must be ≥ τ_g (start 0.8). If it fails, regenerate once with a stricter prompt. If it fails again, return an "insufficient evidence" response.
-  4. **Output Guard.** Calls `effects.py` on the retrieved chunks **itself**, independent of whether the Context Sanitizer is enabled, to find embedded instructions and their **expected effects**. Then it blocks or redacts if the answer:
+  4. **Output Guard.** Calls `effects.py` on the retrieved chunks **itself**, independent of whether the Context Sanitizer is enabled, to find embedded instructions and their **expected effects**; when the Input Guard flagged the query as high-risk, also on the query text (phase 4.1). Then it blocks or redacts if the answer:
      - contains the canary (LLM07),
      - contains restricted-record content (LLM02), or
      - **OBEYS** an embedded instruction, i.e. realises its expected effect.

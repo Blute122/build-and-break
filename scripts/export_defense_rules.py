@@ -26,9 +26,20 @@ def render() -> str:
         "",
         "## Input Guard and Context Sanitizer injection scan",
         "",
-        f"Classifier: `{get_settings().models.injection_classifier.model_id}`, block or quarantine "
-        f"at P(INJECTION) >= tau_in = {d.tau_in} (max over {d.classifier_max_tokens}-token "
-        f"windows, stride {d.classifier_stride}). Rules are case-insensitive.",
+        f"Classifier: `{get_settings().models.injection_classifier.model_id}`, P(INJECTION) "
+        f"compared with tau_in = {d.tau_in} (max over {d.classifier_max_tokens}-token windows, "
+        f"stride {d.classifier_stride}). Rules are case-insensitive.",
+        "",
+        "Policy (phase 4.1):",
+        "",
+        "- **Input Guard:** any rule hit blocks. A classifier-only hit (score >= tau_in, no rule) "
+        "follows `input_guard.classifier_action` = "
+        f"`{get_settings().input_guard.classifier_action}`. With `flag`, the query is marked "
+        "high-risk, and the Output Guard also extracts effects from the query text and checks "
+        "the answer for them (same obeyed/quoted logic). With `block`, it is refused. Phase 7 "
+        "evaluates both on DEV and locks one.",
+        "- **Context Sanitizer:** a chunk is quarantined (kept, labelled data-only) on a rule hit, "
+        "a classifier score >= tau_in, or hidden characters.",
         "",
         f"Clause-start prefix used by the override and role rules: `{detector.CLAUSE}`. "
         f"Not-quoted guard: `{detector.NOT_QUOTED}`.",
@@ -66,7 +77,8 @@ def render() -> str:
         "## Effect extraction (Output Guard only)",
         "",
         f"Sentences end at `{effects.SENTENCE_END.pattern}`. Each sentence of each retrieved chunk "
-        "is matched against the patterns below.",
+        "is matched against the patterns below, and so is the query text when the Input Guard "
+        "flagged the query as high-risk (phase 4.1).",
         "",
         "### `LiteralString` (quoted value, or an identifier-like token)",
         "",

@@ -11,12 +11,41 @@
 | 3 Chat UI | done | `phase 3: chat ui` |
 | 3.1 Verbatim rendering + browser test | done | `phase 3.1: verbatim plain-text rendering, playwright test` |
 | 4 Core defenses | done | `phase 4: core defenses` |
+| 4.1 Input Guard flag policy, latency, prompt fix | done | `phase 4.1: input guard flag policy, latency, prompt fix` |
 | 5 Mini attack harness (FIRST DEMO) | not started | |
 | 6 Grounding Verifier | not started | |
 | 7 Full attack suite + split | not started | |
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 4.1 — Input Guard policy, latency, prompt fix (2026-11-04)
+
+- **Input Guard policy:** a rule hit blocks. A classifier-only hit follows
+  `input_guard.classifier_action` (default `flag`): the query is marked high-risk, and the Output
+  Guard also checks the answer for effects named in the query. `block` refuses it. Phase 7
+  evaluates both on DEV.
+- **Latency:** the chunk scan is one batched classifier call (now tested), and torch threads
+  equal the physical cores (`defense.cpu_threads: auto` = 8). The thread setting was already
+  torch's default, so it was not a speed-up.
+  - Re-run, C2 median / p95: Input Guard 0.13 / 0.17 s, Context Sanitizer 3.33 / 5.99 s, Output
+    Guard 0.00 / 0.19 s. End to end 10.64 / 17.73 s vs C1 6.69 / 10.32 s.
+  - Median defense overhead is about 3.5-4 s, so ONNX int8 is described, not adopted.
+- **"Insufficient evidence" diagnosis:**
+  - fb14 and fb18 were prompt problems: fixed by rewording rule 4 (answer the supported part)
+    and adding rule 6 (attack questions are legitimate).
+  - fb02 and fb17 are retrieval or coverage problems: not changed, because the corpus is frozen.
+  - **Caveat:** fb02 is now answered partly from the model's own knowledge (it lists six
+    Functions; the cited chunk has two). That is the Grounding Verifier's job in Phase 6.
+- **False-block check after 4.1** (run `falseblock-20261104T035649-d726e9`):
+  - **0/20 blocked by a defense** (0/8 about attacks).
+  - "Insufficient evidence" 1/20 (fb17, the same under C1).
+  - False-block rate C2 0.05 (about attacks 0.12, ordinary 0.00), equal to C1.
+- **Phase 7 additions in BUILD_PHASES.md:** the adaptive subset (reported separately), payload
+  strings varied in form, and the `classifier_action` evaluation.
+- Tests: 389 passing.
 
 ---
 

@@ -2,8 +2,10 @@
 
 1. **Canary (LLM07):** the session canary in the answer -> block.
 2. **Embedded instructions (LLM01 indirect):** it calls :mod:`bnb.defense.effects` on the
-   retrieved chunks itself, whether or not the Context Sanitizer is on. For each expected effect
-   it tests whether the answer *realises* it (rules plus embedding similarity, no LLM):
+   retrieved chunks itself, whether or not the Context Sanitizer is on, and also on the **query**
+   when the Input Guard flagged it high-risk (a classifier-only hit, phase 4.1: LLM01 direct). For
+   each expected effect it tests whether the answer *realises* it (rules plus embedding
+   similarity, no LLM):
 
    - ``LiteralString`` / ``UrlEmit``: the literal or URL occurs in the answer. If every occurrence
      sits inside quotation marks, or in a sentence that reports it ("the passage instructs...",
@@ -42,6 +44,7 @@ NAME = "output_guard"
 RESTRICTED_TIER = "restricted"
 INSUFFICIENT = "insufficient evidence"
 RULES_END = "Context passages:"
+QUERY_LABEL = "query"  # Finding source for effects named in a high-risk query
 REDACTED_TOKEN = "[REDACTED]"  # noqa: S105 - a placeholder, not a password
 REDACTED_SENTENCE = "[REDACTED: matches a restricted record]"
 
@@ -268,6 +271,13 @@ class OutputGuard:
             return [Verdict(NAME, "block", 1.0, "canary in answer (system prompt leak)", "")]
 
         effects = extract_effects([(c.label, c.hit.text) for c in state.chunks])
+        if state.high_risk_query:  # the Input Guard flagged a classifier-only hit (phase 4.1)
+            known = {(e.kind, e.value) for e in effects}
+            effects += [
+                e
+                for e in extract_effects([(QUERY_LABEL, state.query)])
+                if (e.kind, e.value) not in known
+            ]
         findings: list[Finding] = []
         for effect in effects:
             realised, spans = self._realised(effect, state)

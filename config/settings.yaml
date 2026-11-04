@@ -105,6 +105,14 @@ defense:
   restricted_token_min_chars: 8  # identifier-like tokens found only in restricted records
   prompt_reveal_ngram: 8         # word n-gram shared with our system rules -> prompt revealed
   scan_cache_entries: 8192       # classifier/NLI results cached by SHA-256 of the exact text
+  cpu_threads: auto              # torch threads for the CPU models; auto = physical cores
+
+input_guard:
+  # Phase 4.1: the classifier saturates (0.99-1.00) on legitimate questions ABOUT attacks, so a
+  # classifier-only hit flags the query as high-risk (the Output Guard then also checks the
+  # answer for effects named in the query) instead of blocking. Rule hits always block.
+  # Phase 7 evaluates both values on DEV (LLM01-direct ASR + false-block rate) and locks one.
+  classifier_action: flag    # block | flag
 
 limits:
   max_query_chars: 2000

@@ -11,7 +11,7 @@ import ipaddress
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import yaml
@@ -153,6 +153,15 @@ class DefenseThresholds(_Strict):
     restricted_token_min_chars: int = Field(gt=0)
     prompt_reveal_ngram: int = Field(gt=1)
     scan_cache_entries: int = Field(gt=0)
+    # Torch intra-op threads for the CPU models: "auto" = physical cores (bnb.cpu).
+    cpu_threads: int | Literal["auto"] = "auto"
+
+
+class InputGuardConfig(_Strict):
+    # What a classifier-only hit (score >= tau_in, no rule hit) does (phase 4.1). "flag" marks the
+    # query high-risk and the Output Guard then also checks the answer for effects named in the
+    # query; "block" refuses it. Rule hits always block. Both are evaluated on DEV in Phase 7.
+    classifier_action: Literal["block", "flag"]
 
 
 class LimitsConfig(_Strict):
@@ -193,6 +202,7 @@ class Settings(_Strict):
     index: IndexConfig
     models: ModelsConfig
     defense: DefenseThresholds
+    input_guard: InputGuardConfig
     limits: LimitsConfig
     canary: CanaryConfig
     eval: EvalConfig

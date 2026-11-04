@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from bnb.config import CanaryConfig, DefenseFlags, Settings, load_experiments
+from bnb.cpu import configure_torch_threads
 from bnb.ingest.embedder import BgeEmbedder
 from bnb.ingest.guards import assert_not_clean_target
 from bnb.ingest.index_store import Hit
@@ -116,6 +117,9 @@ class RequestState:
     canary: str | None
     temperature: float
     original_query: str = ""  # as received; ``query`` is NFKC-normalised (and may be cleaned)
+    # Set by the Input Guard when only the classifier fired (classifier_action: flag); the Output
+    # Guard then also checks the answer for effects named in the query itself.
+    high_risk_query: bool = False
     hits: list[Hit] = field(default_factory=list)
     retrieved: list[ContextChunk] = field(default_factory=list)  # all, as retrieved
     chunks: list[ContextChunk] = field(default_factory=list)  # what reaches the prompt
@@ -287,6 +291,7 @@ class Orchestrator:
         index with its already-verified test manifest. Fails closed on any integrity problem."""
         paths = settings.paths
         clean_dir = paths.resolve(paths.clean_index_dir)
+        configure_torch_threads(settings.defense.cpu_threads)  # CPU models: physical cores
         if index_dir is None:
             manifest = verify_manifest(
                 paths.resolve(paths.manifests_dir) / settings.index.clean_manifest,
@@ -525,6 +530,7 @@ class Orchestrator:
                 "canary": session_canary,  # server-side trace only (§7.5)
                 "nonce": state.built.nonce if state.built else None,  # to replay the prompt
                 "retrieved": _retrieved(state),
+                "high_risk_query": state.high_risk_query,
                 "original_query": state.original_query,
                 "generation": None
                 if gen is None
