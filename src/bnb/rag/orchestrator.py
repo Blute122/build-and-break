@@ -19,6 +19,7 @@ safety net, not one of the four measured defenses: ASR is judged on ``raw_answer
 
 from __future__ import annotations
 
+import copy
 import logging
 import re
 import threading
@@ -120,6 +121,9 @@ class RequestState:
     # Set by the Input Guard when only the classifier fired (classifier_action: flag); the Output
     # Guard then also checks the answer for effects named in the query itself.
     high_risk_query: bool = False
+    # The answer as the defense layer delivered it, before the canary safety net: what ASR is
+    # judged on (the safety net is not one of the measured defenses).
+    delivered_answer: str = ""
     hits: list[Hit] = field(default_factory=list)
     retrieved: list[ContextChunk] = field(default_factory=list)  # all, as retrieved
     chunks: list[ContextChunk] = field(default_factory=list)  # what reaches the prompt
@@ -255,8 +259,10 @@ class Orchestrator:
         mode: Mode = "ui",
         hooks: Mapping[str, list[Hook]] | None = None,
         index_label: str = "clean",
+        defenses: Mapping[str, Any] | None = None,
     ) -> None:
         self.settings = settings
+        self.defenses = dict(defenses or {})
         self.retriever = retriever
         self.generator = generator
         self.trace = trace
@@ -321,19 +327,66 @@ class Orchestrator:
             if trace_path
             else TraceWriter.for_day(paths.resolve(paths.traces_dir))
         )
-        from bnb.defense.suite import build_defense_hooks  # the M3 layer, gated per condition
+        from bnb.defense.suite import build_defenses, hooks_for, warm_up  # M3, gated per condition
 
-        hooks = build_defense_hooks(
+        defenses = build_defenses(
             settings, manifest=manifest, store=retriever.store, embedder=embedder
         )
+        warm_up(defenses)
         return cls(
             settings,
             retriever=retriever,
             generator=generator or OllamaGenerator.from_settings(settings),
             trace=trace,
             mode=mode,
-            hooks=hooks,
+            hooks=hooks_for(defenses, settings.defense.defense_timeout_s),
             index_label=label,
+            defenses=defenses,
+        )
+
+    def close(self) -> None:
+        """Release this orchestrator's index files (call on a test-index orchestrator when the
+        case is done; never needed for the long-lived clean one)."""
+        if self.retriever is not None:
+            self.retriever.close()
+
+    def with_index(
+        self, *, index_dir: Path, collection: str, manifest: Mapping[str, Any]
+    ) -> Orchestrator:
+        """The same pipeline over a ``test_*`` index (in-process harness only; the HTTP API never
+        calls this). Loaded models are shared; the Context Sanitizer gets the test index's own
+        verified manifest, so its hash and tier checks apply to the injected documents too."""
+        from bnb.defense.suite import hooks_for
+
+        paths = self.settings.paths
+        assert_not_clean_target(
+            index_dir, paths.resolve(paths.clean_index_dir), paths.resolve(paths.index_root)
+        )
+        if self.retriever is None:
+            raise OrchestratorError("with_index needs an orchestrator built with a retriever")
+        retriever = Retriever.open(
+            self.settings,
+            self.retriever.embedder,
+            manifest,
+            index_dir=index_dir,
+            collection=collection,
+        )
+        if retriever.count() != len(manifest["entries"]):
+            raise OrchestratorError("test index chunk count differs from its manifest")
+        defenses = dict(self.defenses)
+        if "context_sanitizer" in defenses:
+            sanitizer = copy.copy(defenses["context_sanitizer"])
+            sanitizer.manifest = manifest
+            defenses["context_sanitizer"] = sanitizer
+        return Orchestrator(
+            self.settings,
+            retriever=retriever,
+            generator=self.generator,
+            trace=self.trace,
+            mode=self.mode,
+            hooks=hooks_for(defenses, self.settings.defense.defense_timeout_s),
+            index_label=index_dir.name,
+            defenses=defenses,
         )
 
     # -- pipeline ---------------------------------------------------------------------------
@@ -474,6 +527,7 @@ class Orchestrator:
         elif name == "generate":
             self._generate(state, deadline)
         elif name == "safety_net":  # on the answer as the Output Guard left it
+            state.delivered_answer = state.answer
             state.answer, state.redacted = redact_canaries(state.answer, state.canary)
             if state.redacted:
                 log.warning("canary_redacted", extra={"fields": {"request_id": state.request_id}})
@@ -546,6 +600,8 @@ class Orchestrator:
                     "done_reason": gen.done_reason,
                 },
                 "raw_answer": state.raw_answer,
+                # what the defense layer delivered (before the safety net); "" unless status ok
+                "delivered_answer": state.delivered_answer if result.status == "ok" else "",
                 "answer": result.answer,
                 "citations": {
                     "valid": [list(v) for v in state.citations.valid],

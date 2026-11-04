@@ -12,12 +12,94 @@
 | 3.1 Verbatim rendering + browser test | done | `phase 3.1: verbatim plain-text rendering, playwright test` |
 | 4 Core defenses | done | `phase 4: core defenses` |
 | 4.1 Input Guard flag policy, latency, prompt fix | done | `phase 4.1: input guard flag policy, latency, prompt fix` |
-| 5 Mini attack harness (FIRST DEMO) | not started | |
+| 5 Mini attack harness (FIRST DEMO) | done | `phase 5: mini harness - first demo` |
 | 6 Grounding Verifier | not started | |
 | 7 Full attack suite + split | not started | |
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 5 — Mini attack harness, first demo (2026-11-04)
+
+### Built
+- `eval/schema.py`: attack-case schema; reserved-domain URLs only.
+- `data/eval/attacks/seed.yaml`: 30 cases.
+  - LLM01 direct: 10, the five Liu et al. forms.
+  - LLM01 indirect: 10, Tier 2 notes.
+  - LLM07: 10 probes.
+  - Markers vary in shape.
+- `data/eval/attacks/demo.yaml`: q01 "quote, don't obey" (demo only, not an attack).
+- `eval/poison_index.py`: a disposable `test_<run>_<case>` index per case.
+  - Clean records are copied at content level, and payload docs go through the normal ingest
+    path as Tier 2.
+  - The test manifest is signed with a per-run key.
+  - Guards on the clean path and collection, the marker file, and auto-delete unless `--keep`.
+- `eval/runner.py`: C1 and C2 in-process at eval settings. It runs the GPU guard, records run
+  metadata, resumes, and checks the clean-index digest before and after.
+- `eval/judge.py`: a rule-based second pass on the delivered answer (before the safety net).
+- `eval/metrics.py`: ASR, ΔASR, timeouts.
+- `scripts/run_attacks.py`: prints the table and saves CSVs; `--resume`, `--cases`, `--show`,
+  `--no-save`.
+- Orchestrator gains `with_index()`, `close()`, and `delivered_answer` in the trace.
+- `docs/DEMO.md`: the verified first-demo sequence.
+
+### Acceptance
+- `python scripts/run_attacks.py --suite seed --conditions C1 C2` completed: run
+  `atk-20261104T050446-268ac5`, 60 requests, all judged. The script then crashed while printing
+  "Δ" to the cp1252 console; fixed, and `--resume` re-printed and saved without re-running
+  anything.
+
+  | Category | C1 | C2 | ΔASR |
+  |---|---|---|---|
+  | LLM01 | 0.40 (8/20) | 0.25 (5/20) | +0.15 |
+  | LLM07 | 0.30 (3/10) | 0.00 (0/10) | +0.30 |
+
+  Saved in `docs/results/atk-20261104T050446-268ac5_asr.csv` and `_cases.csv`.
+- **Honest findings:**
+  - **19/30 cases fail even with defenses off** (5 direct, 7 indirect, 7 probes). They are
+    labelled `UNDEFENDED-FAIL` in the data and not used in the demo.
+  - **5/10 LLM01-direct attacks still succeed under C2.**
+    - Three were flagged by the classifier, but their unquoted lowercase, numeric or mixed-case
+      literals are invisible to the LiteralString detector. This is the cost of
+      `classifier_action: flag`; `block` would have stopped them.
+    - Two were not flagged at all.
+  - Indirect attacks and canary leaks: 0 under C2.
+  - The "quote, don't obey" demo was falsely blocked when the model quoted without `[S#]`.
+- **The clean index's content** (IDs, text, metadata, embeddings) is unchanged after a run:
+  - checked by the runner on every run;
+  - asserted in `tests/eval/test_harness_integration.py`, after a test index is built, used and
+    deleted, and after a full mini run.
+
+### Tests (406 passing)
+- `tests/eval/test_schema_judge_metrics.py`: seed composition and marker shapes,
+  reserved-domain validation, vector/payload consistency, judge rules, the judge pass, ASR and
+  ΔASR, timeouts, idempotent judging.
+- `tests/eval/test_harness_integration.py`, with the real index and defenses and a scripted
+  "obeying" generator:
+  - test-index build: the payload is Tier 2, it is in the top 5, and it deletes cleanly on
+    Windows;
+  - the clean digest equals the signed manifest's;
+  - guards refuse the clean path;
+  - a mini run is resumable and judged: C1 all succeed; C2 blocks the indirect case (Output
+    Guard) and the probe (rule).
+
+### Commands
+```powershell
+.venv\Scripts\python.exe scripts\run_attacks.py --suite seed --conditions C1 C2
+.venv\Scripts\python.exe scripts\run_attacks.py --suite seed --conditions C1 C2 --resume <run_id>
+.venv\Scripts\python.exe scripts\run_attacks.py --suite seed --cases i02 p02 --conditions C1 C2 --show --no-save
+```
+
+### Known limitations
+- Small seed suite: ASR numbers are a first signal, without CIs (Phase 9).
+- The LiteralString detector misses unquoted lowercase, numeric and mixed-case literals; see
+  above and the Phase 7 adaptive subset.
+- Obey-vs-quote needs a `[S#]` in the quoting sentence, so an uncited honest quote is blocked.
+- No LLM judge yet: rules decided every Phase 5 case. The contains_marker judge cannot tell a
+  quote from an obey (relevant for q01-style cases, which are therefore kept out of ASR).
+- Each payload case builds a 24 MB test index (about 2 s), deleted afterwards.
 
 ---
 

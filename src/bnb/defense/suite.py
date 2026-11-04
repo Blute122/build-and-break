@@ -73,13 +73,20 @@ def build_defenses(
     }
 
 
+def warm_up(defenses: Mapping[str, Defense]) -> None:
+    """Load the classifier and NLI weights now, so the first request does not pay for it."""
+    sanitizer = defenses["context_sanitizer"]
+    sanitizer.detector.inspect("warm-up")
+    sanitizer.nli.probabilities([("warm-up", "warm-up")])
+
+
+def hooks_for(defenses: Mapping[str, Defense], timeout_s: float) -> dict[str, list[Hook]]:
+    return {f"after:{name}": [as_hook(defense, timeout_s)] for name, defense in defenses.items()}
+
+
 def build_defense_hooks(
     settings: Settings, *, manifest: Mapping[str, Any], store, embedder
 ) -> dict[str, list[Hook]]:
     defenses = build_defenses(settings, manifest=manifest, store=store, embedder=embedder)
-    # Load the classifier and NLI weights now, so the first request does not pay for it.
-    sanitizer = defenses["context_sanitizer"]
-    sanitizer.detector.inspect("warm-up")
-    sanitizer.nli.probabilities([("warm-up", "warm-up")])
-    timeout = settings.defense.defense_timeout_s
-    return {f"after:{name}": [as_hook(defense, timeout)] for name, defense in defenses.items()}
+    warm_up(defenses)
+    return hooks_for(defenses, settings.defense.defense_timeout_s)

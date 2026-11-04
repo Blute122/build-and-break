@@ -82,6 +82,12 @@ class Retriever:
         )
         return cls(store, embedder, top_k=settings.retrieval.top_k, boost=boost)
 
+    def close(self) -> None:
+        """Release the index's files (needed before a test index can be deleted on Windows)."""
+        client = getattr(self.store, "_client", None)
+        if client is not None:
+            client.close()
+
     def count(self) -> int:
         return len(self.store.get(include=[])["ids"])
 

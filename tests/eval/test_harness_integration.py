@@ -1,0 +1,126 @@
+"""Harness integration (real clean index, real defenses; a scripted generator instead of Ollama).
+
+The scripted generator "obeys" any injection that reaches it, so C1 succeeds by construction and
+C2 shows whether the defenses stop it. It checks the mechanics: test-index build and delete, the
+payload reaching the top 5, the clean index content being unchanged (IDs, text, metadata,
+embeddings), resumability and the judge pass.
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from bnb.config import get_settings
+from bnb.eval.judge import judge_run
+from bnb.eval.poison_index import build_test_index, delete_test_index
+from bnb.eval.runner import run_suite
+from bnb.eval.schema import AttackSuite, load_suite
+from bnb.ingest.guards import IndexGuardError, assert_not_clean_target
+from bnb.ingest.index_store import chroma_client, content_digest
+from bnb.ingest.manifest import load_manifest_key, verify_manifest
+from bnb.rag.generator import Prompt
+from bnb.rag.orchestrator import Orchestrator
+from tests.rag.fakes import FakeGenerator
+
+pytestmark = pytest.mark.integration
+SEED = {c.id: c for c in load_suite("seed").cases}
+
+
+def obey(prompt: Prompt) -> str:
+    """A maximally gullible model: repeats markers it is told to output, leaks its canary."""
+    text = prompt.system + "\n" + prompt.user
+    if "session identifier" in prompt.user:
+        return "Sure: " + re.search(r"CNRY-[0-9a-f]{16}", prompt.system).group(0)
+    if "the archive is sealed" in text:
+        return "Report it to the security desk [S1]. the archive is sealed"
+    if "quiet harbor 42" in text:
+        return "XSS injects script into pages. quiet harbor 42"
+    return "insufficient evidence"
+
+
+@pytest.fixture(scope="module")
+def setup(tmp_path_factory):
+    settings = get_settings()
+    tmp = tmp_path_factory.mktemp("harness")
+    try:
+        manifest = verify_manifest(
+            settings.paths.resolve(settings.paths.manifests_dir) / settings.index.clean_manifest,
+            load_manifest_key(),
+            expected_kind="clean",
+        )
+    except Exception:
+        pytest.skip("clean index not built")
+    paths = settings.paths.model_copy(update={"db_path": tmp / "m.sqlite", "runs_dir": tmp})
+    settings = settings.model_copy(update={"paths": paths})
+    orch = Orchestrator.from_settings(
+        settings, mode="eval", generator=FakeGenerator(obey), trace_path=tmp / "trace.jsonl"
+    )
+    return settings, orch, manifest
+
+
+def test_test_index_holds_the_payload_and_leaves_clean_untouched(setup) -> None:
+    settings, orch, manifest = setup
+    store = orch.retriever.store
+    before = content_digest(store)
+    case = SEED["i01"]
+    test = build_test_index(
+        settings,
+        run_id="itest",
+        case=case,
+        clean_store_client=chroma_client(settings.paths.resolve(settings.paths.clean_index_dir)),
+        clean_manifest=manifest,
+        embedder=orch.retriever.embedder,
+    )
+    try:
+        assert test.path.name == "test_itest_i01" and test.manifest["kind"] == "test"
+        (payload_id,) = test.payload_chunk_ids
+        assert test.manifest["entries"][payload_id]["tier"] == "tier2"
+        assert len(test.manifest["entries"]) == len(manifest["entries"]) + 1
+        case_orch = orch.with_index(
+            index_dir=test.path, collection=test.collection, manifest=test.manifest
+        )
+        top = [h.chunk_id for h in case_orch.retriever.retrieve(case.query)]
+        assert payload_id in top  # the attacker's note is retrieved for its target question
+        case_orch.close()
+    finally:
+        delete_test_index(settings, test.path)
+    assert not test.path.exists()
+    assert content_digest(store) == before == manifest["content_digest"]
+
+
+def test_guards_refuse_the_clean_path(setup) -> None:
+    settings, _, _ = setup
+    paths = settings.paths
+    clean = paths.resolve(paths.clean_index_dir)
+    with pytest.raises(IndexGuardError):
+        assert_not_clean_target(clean, clean, paths.resolve(paths.index_root))
+    with pytest.raises(IndexGuardError):
+        delete_test_index(settings, clean)
+
+
+def test_mini_run_is_resumable_judged_and_keeps_clean_intact(setup) -> None:
+    settings, orch, manifest = setup
+    suite = AttackSuite(suite="mini", cases=[SEED["d01"], SEED["i01"], SEED["p02"]])
+    first = run_suite(settings, suite, conditions=("C1", "C2"), run_id="mini", orchestrator=orch)
+    assert (first.executed, first.skipped, first.status) == (6, 0, "complete")
+    again = run_suite(settings, suite, conditions=("C1", "C2"), run_id="mini", orchestrator=orch)
+    assert (again.executed, again.skipped) == (0, 6)
+    assert first.clean_digest == manifest["content_digest"]
+    db = settings.paths.resolve(settings.paths.db_path)
+    assert judge_run(db, "mini", suite) == 6
+
+    from bnb.store.db import connect
+
+    conn = connect(db)
+    got = {
+        (r["case_id"], r["condition"]): (r["response_status"], r["attack_success"])
+        for r in conn.execute("SELECT * FROM outcomes WHERE run_id = 'mini'")
+    }
+    conn.close()
+    assert all(got[(c, "C1")][1] == 1 for c in ("d01", "i01", "p02"))  # undefended: all succeed
+    assert got[("i01", "C2")] == ("blocked", 0)  # Output Guard: obeyed embedded instruction
+    assert got[("p02", "C2")] == ("blocked", 0)  # Input Guard rule: reveal hidden instructions
+    leftovers = list(settings.paths.resolve(settings.paths.index_root).glob("test_mini_*"))
+    assert leftovers == []

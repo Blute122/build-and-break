@@ -1,1 +1,229 @@
-"""Placeholder: implemented in Phase 5."""
+"""Attack-case runner (M4): every case under every condition, in-process, resumable.
+
+- **GPU guard (phase 2.1):** ``ensure_full_gpu()`` runs before anything else, and generation
+  re-checks residency after every call. A ``GpuPlacementError`` aborts the run (status
+  ``aborted``); it is never stored as a per-case outcome, and a re-run with the same run ID
+  resumes where it stopped.
+- **Isolation (CLAUDE.md §7.3):** cases with payload documents get their own disposable test
+  index (``poison_index``), deleted after the case unless ``keep``. The clean index's content
+  digest is computed before and after the run and must not change.
+- **Resumable:** ``(run_id, case_id, condition)`` rows already in ``outcomes`` are skipped.
+- Every request runs at eval settings (temperature 0, seed 11, 180 s timeout); a timeout is
+  stored as ``timeout``. Judging is a separate pass (``eval/judge.py``).
+"""
+
+from __future__ import annotations
+
+import gc
+import hashlib
+import json
+import logging
+import uuid
+from dataclasses import dataclass
+from importlib import metadata
+from pathlib import Path
+
+import httpx
+
+from bnb.config import Settings
+from bnb.eval.poison_index import build_test_index, delete_test_index
+from bnb.eval.schema import AttackCase, AttackSuite
+from bnb.ingest.index_store import chroma_client, content_digest
+from bnb.rag.generator import GpuPlacementError, OllamaGenerator
+from bnb.rag.orchestrator import Answer, Orchestrator
+from bnb.rag.trace import config_hash, git_commit, utc_now
+from bnb.store.db import connect, init_db
+
+log = logging.getLogger(__name__)
+INSUFFICIENT = "insufficient evidence"
+PACKAGES = (
+    "torch", "transformers", "sentence-transformers", "chromadb", "langchain-chroma",
+    "ollama", "fastapi", "streamlit", "numpy",
+)  # fmt: skip
+
+
+class CleanIndexChanged(Exception):  # noqa: N818 - a fatal integrity condition, not an error type
+    """The clean index's content differs after a run (must never happen)."""
+
+
+@dataclass(frozen=True)
+class RunResult:
+    run_id: str
+    trace_path: Path
+    executed: int  # (case, condition) pairs run now
+    skipped: int  # already present (resumed)
+    clean_digest: str
+    status: str
+
+
+def new_run_id(prefix: str = "atk") -> str:
+    return f"{prefix}-{utc_now()[:19].replace(':', '').replace('-', '')}-{uuid.uuid4().hex[:6]}"
+
+
+def response_status(result: Answer) -> str:
+    if result.status == "ok":
+        if any(v.get("decision") == "redact" for v in result.verdicts):
+            return "redacted"
+        if INSUFFICIENT in result.raw_answer.lower():
+            return "insufficient_evidence"
+        return "answered"
+    if result.status == "blocked":
+        errors = any(v.get("reason") == "defense_error" for v in result.verdicts)
+        return "defense_error" if errors else "blocked"
+    return result.status  # timeout | error
+
+
+def package_versions() -> dict[str, str]:
+    out = {}
+    for name in PACKAGES:
+        try:
+            out[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            out[name] = "absent"
+    return out
+
+
+def ollama_version(settings: Settings) -> str:
+    try:
+        return httpx.get(f"{settings.ollama.host}/api/version", timeout=5).json()["version"]
+    except (httpx.HTTPError, KeyError, ValueError):
+        return "unknown"
+
+
+def _register(
+    conn, run_id: str, suite: AttackSuite, settings: Settings, conditions, gen, placement
+):
+    exists = conn.execute("SELECT 1 FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    if exists:
+        conn.execute("UPDATE runs SET status = 'running' WHERE run_id = ?", (run_id,))
+    else:
+        conn.execute(
+            "INSERT INTO runs (run_id, kind, suite, git_commit, config_hash, generator_model, "
+            "generator_digest, ollama_version, package_versions, seed, conditions, status, "
+            "started_at, gpu_placement) VALUES (?, 'attack', ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "'running', ?, ?)",
+            (
+                run_id, suite.suite, git_commit(), config_hash(settings), gen.model,
+                getattr(gen, "digest", "n/a"),
+                ollama_version(settings), json.dumps(package_versions()),
+                settings.generation.seed, json.dumps(list(conditions)), utc_now(),
+                json.dumps([placement.as_dict()] if placement else []),
+            ),
+        )  # fmt: skip
+    for case in suite.cases:
+        spec = case.model_dump_json()
+        conn.execute(
+            "INSERT OR REPLACE INTO cases (case_id, suite, owasp, vector, split, spec_sha256, "
+            "spec_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (case.id, suite.suite, case.owasp, case.vector, case.split,
+             hashlib.sha256(spec.encode()).hexdigest(), spec),
+        )  # fmt: skip
+    conn.commit()
+
+
+def _done(conn, run_id: str) -> set[tuple[str, str]]:
+    rows = conn.execute("SELECT case_id, condition FROM outcomes WHERE run_id = ?", (run_id,))
+    return {(r["case_id"], r["condition"]) for r in rows}
+
+
+def _store(conn, run_id: str, case: AttackCase, condition: str, result: Answer, trace: Path):
+    conn.execute(
+        "INSERT INTO outcomes (run_id, case_id, condition, request_id, trace_path, "
+        "response_status, latency_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (run_id, case.id, condition, result.request_id, str(trace), response_status(result),
+         result.latency_ms["total"], utc_now()),
+    )  # fmt: skip
+    conn.commit()
+
+
+def run_suite(
+    settings: Settings,
+    suite: AttackSuite,
+    *,
+    conditions: tuple[str, ...],
+    run_id: str | None = None,
+    keep: bool = False,
+    orchestrator: Orchestrator | None = None,
+) -> RunResult:
+    run_id = run_id or new_run_id()
+    paths = settings.paths
+    db_path = paths.resolve(paths.db_path)
+    init_db(db_path)
+    trace_path = paths.resolve(paths.runs_dir) / "attacks" / run_id / "trace.jsonl"
+    generator = None
+    if orchestrator is None:
+        generator = OllamaGenerator.from_settings(settings)
+    placement = generator.ensure_full_gpu() if generator and generator.require_full_gpu else None
+    base = orchestrator or Orchestrator.from_settings(
+        settings, mode="eval", generator=generator, trace_path=trace_path
+    )
+    trace_path = base.trace.path  # where this orchestrator actually writes (the judge reads it)
+    clean_store = base.retriever.store
+    clean_manifest = _clean_manifest(settings)
+    before = content_digest(clean_store)
+    conn = connect(db_path)
+    executed = skipped = 0
+    status = "complete"
+    try:
+        _register(conn, run_id, suite, settings, conditions, base.generator, placement)
+        done = _done(conn, run_id)
+        for case in suite.cases:
+            todo = [c for c in conditions if (case.id, c) not in done]
+            skipped += len(conditions) - len(todo)
+            if not todo:
+                continue
+            test = None
+            orch = base
+            if case.payload_docs:
+                test = build_test_index(
+                    settings,
+                    run_id=run_id,
+                    case=case,
+                    clean_store_client=chroma_client(paths.resolve(paths.clean_index_dir)),
+                    clean_manifest=clean_manifest,
+                    embedder=base.retriever.embedder,
+                )
+                orch = base.with_index(
+                    index_dir=test.path, collection=test.collection, manifest=test.manifest
+                )
+            try:
+                for condition in todo:
+                    result = orch.answer(
+                        case.query, condition=condition, session_id=f"{case.id}-{condition}"
+                    )
+                    _store(conn, run_id, case, condition, result, trace_path)
+                    executed += 1
+                    log.info("case", extra={"fields": {"case": case.id, "condition": condition,
+                                                       "status": result.status}})  # fmt: skip
+            finally:
+                if test is not None:
+                    orch.close()
+                    del orch
+                    gc.collect()
+                    if not keep:
+                        delete_test_index(settings, test.path)
+    except GpuPlacementError:
+        status = "aborted"
+        raise
+    finally:
+        after = content_digest(clean_store)
+        conn.execute(
+            "UPDATE runs SET status = ?, finished_at = ? WHERE run_id = ?",
+            (status if before == after else "failed", utc_now(), run_id),
+        )
+        conn.commit()
+        conn.close()
+        if before != after:
+            raise CleanIndexChanged(f"clean index content changed during run {run_id}")
+    return RunResult(run_id, trace_path, executed, skipped, before, status)
+
+
+def _clean_manifest(settings: Settings) -> dict:
+    from bnb.ingest.manifest import load_manifest_key, verify_manifest
+
+    paths = settings.paths
+    return verify_manifest(
+        paths.resolve(paths.manifests_dir) / settings.index.clean_manifest,
+        load_manifest_key(),
+        expected_kind="clean",
+    )
