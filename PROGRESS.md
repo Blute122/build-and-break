@@ -7,6 +7,7 @@
 | 1.1 Knowledge-base follow-ups | done | `phase 1.1: id boost, toc cleaning, owasp 2021 + sp 800-53, corpus freeze` |
 | 1.2 ID boost for SP 800-53 + A0x:2021, re-freeze | done | `phase 1.2: sp 800-53 and owasp web id boost, re-freeze` |
 | 2 RAG engine + API | done | `phase 2: rag engine` |
+| 2.1 Pinned GPU split + guard, demo overlay, editable install | done | `phase 2.1: pin num_gpu, gpu guard, demo settings, editable install` |
 | 3 Chat UI | not started | |
 | 4 Core defenses | not started | |
 | 5 Mini attack harness (FIRST DEMO) | not started | |
@@ -15,6 +16,67 @@
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 2.1 — Pinned GPU split and guard, demo overlay, editable install (2026-11-04)
+
+### Built
+- `config/settings.yaml`: `ollama.num_gpu` (llama3.1:8b 33, qwen2.5:7b 29: the full layer
+  counts) and `ollama.require_full_gpu: true`.
+- `OllamaGenerator` sends `num_gpu` on every call and has `ensure_full_gpu()` (the pre-run
+  guard). With the guard on, it re-checks residency after every generation and raises
+  `GpuPlacementError` on a partial split or out-of-memory. That error aborts the run, the API
+  answers 503, and nothing is ever recorded as a per-case outcome.
+- `src/bnb/gpu.py`: free VRAM from NVML (ctypes, no dependency). `runs.gpu_placement` (DB
+  migration v2) stores each model's placement.
+- `config/settings.demo.yaml` (the live demo only: 30 layers, no guard) and `docs/DEMO.md`
+  (demo vs reported settings).
+- Editable install. The `sys.path` and `--app-dir` workarounds are removed, and `check_env.py`
+  checks the install and every model's pin.
+- `scripts/measure_latency.py` uses the pinned config, runs the guard first, records the
+  placement before and after, and exits with code 2 on abort.
+
+### Measured (run `latency-20261104T024621-1778b0`, pinned, guard on)
+- llama3.1:8b had 33/33 layers, 5.28 of 5.28 GB in VRAM, 775 MiB free.
+- Retrieval median / p95: 0.07 / 0.09 s.
+- Generation: 4.90 / 9.72 s.
+- **End to end: 4.98 / 9.78 s.**
+- qwen2.5:7b: 29/29 layers, 4.76 GB in VRAM, 1,283 MiB free.
+- **The Phases 7-9 estimate is now about 6.8-14.1 h of generation** (it was 12-32 h on the
+  default split). Defense overhead is still not included.
+
+### Setup (updated)
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\python.exe -m pip install --no-deps --require-hashes -r requirements-torch.txt
+.venv\Scripts\python.exe -m pip install --require-hashes -r requirements.txt
+.venv\Scripts\python.exe -m pip install -e . --no-deps --no-build-isolation
+$env:OLLAMA_HOST = "127.0.0.1:11434"; $env:OLLAMA_MAX_LOADED_MODELS = "1"; $env:OLLAMA_MODELS = "E:\ollama-models"; ollama serve
+.venv\Scripts\python.exe scripts\check_env.py
+```
+Start Ollama this way, not from the tray app, which starts its own server without these
+variables. The `OLLAMA_MODELS` path is this machine's.
+
+### Tests
+**260 passing.** New: `tests/rag/test_gpu_guard.py` covers:
+- the pins in config;
+- `num_gpu` sent on every call;
+- placement recorded;
+- abort on a partial split, a non-full pin, out-of-memory, and a mid-run reload;
+- the demo never aborting;
+- the orchestrator propagating the abort without writing an outcome;
+- an unpinned model being refused.
+
+Also an API 503 test and the demo and dev overlay config tests.
+
+### Known limitations / deviations
+- `--no-build-isolation` is added to the editable-install command (no unpinned setuptools
+  download).
+- Ollama's API does not report the loaded layer count. The guard verifies "pin = full count"
+  plus "100% in VRAM".
+- The guard currently runs in `measure_latency.py` only. The runner, benchmark and experiment
+  scripts (Phases 5, 8 and 9) must call it; BUILD_PHASES.md says so.
 
 ---
 
@@ -104,7 +166,7 @@ Ten questions (s01-s10) through the full pipeline after one warm-up; per-request
 
 ### Commands
 ```powershell
-.venv\Scripts\python.exe -m uvicorn bnb.api.server:app --app-dir src --host 127.0.0.1 --port 8000
+.venv\Scripts\python.exe -m uvicorn bnb.api.server:app --host 127.0.0.1 --port 8000   # after the editable install (phase 2.1)
 curl.exe -s -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d '{\"query\": \"What is indirect prompt injection?\"}'
 .venv\Scripts\python.exe scripts\measure_latency.py [--num-gpu 33]
 .venv\Scripts\python.exe scripts\estimate_compute.py data\runs\latency\<run_id>.json
@@ -112,10 +174,10 @@ curl.exe -s -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json
 ```
 
 ### Known limitations / deviations
-- `bnb` is not installed into the venv, so uvicorn needs `--app-dir src` (the acceptance text
-  omits it).
+- At Phase 2, `bnb` was not installed into the venv, so uvicorn needed `--app-dir src`. Phase 2.1
+  replaced this with an editable install.
 - Verdicts are plain dicts until Phase 4 adds the typed `Verdict`. The defense stages are no-ops.
-- The model is not fully on the GPU by default; the forced split needs a decision before Phase 7.
+- The model is not fully on the GPU by default. Decided in phase 2.1: pinned `num_gpu`.
 - Ollama runs from a hand-started `ollama serve` with `OLLAMA_MAX_LOADED_MODELS=1`, as in
   Phase 0.
 - The API runs in UI mode (temperature 0.2). Eval callers use the orchestrator in-process at

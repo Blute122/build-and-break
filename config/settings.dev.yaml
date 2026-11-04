@@ -3,3 +3,8 @@
 
 generation:
   generator_model: llama3.2:3b
+
+ollama:
+  num_gpu:
+    llama3.2:3b: 29   # 28 blocks + output layer
+  require_full_gpu: false

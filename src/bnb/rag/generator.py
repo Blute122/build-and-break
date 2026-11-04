@@ -1,21 +1,34 @@
 """Generator protocol and the Ollama implementation (M2).
 
 Every model sits behind :class:`Generator`, so swapping models is a config change (O2). The
-Ollama generator sends temperature, seed, ``num_ctx`` and the output-token cap on every call and
-reports the model digest, token counts and latency with each result.
+Ollama generator sends temperature, seed, ``num_ctx``, the output-token cap and the pinned GPU
+layer count (``num_gpu``) on every call, and reports the model digest, token counts and latency
+with each result.
+
+GPU placement (phase 2.1). Ollama's own layer split depends on the VRAM free at load time, so it
+is not a fixed configuration, and a different split changes outputs even at temperature 0. Every
+model therefore has a pinned ``ollama.num_gpu``. With ``ollama.require_full_gpu`` (reported runs)
+:meth:`OllamaGenerator.ensure_full_gpu` checks, before a run, that the pin is the model's full
+layer count and that the loaded model is 100% in VRAM, and every generation re-checks the
+residency, so a reload onto a partial split is caught at once. A failure raises
+:class:`GpuPlacementError`, which is deliberately not a :class:`GenerationError`: it is never
+recorded as a per-case outcome but aborts the whole run, so one run never mixes configurations.
 """
 
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from functools import cached_property
-from typing import Protocol
+from typing import Any, Protocol
 
 import httpx
 import ollama
 
 from bnb.config import Settings
+from bnb.gpu import vram_info
+
+PROBE_PROMPT = "Reply with the single word: ready."
 
 
 class GenerationError(Exception):
@@ -24,6 +37,10 @@ class GenerationError(Exception):
 
 class GenerationTimeoutError(GenerationError):
     """The model did not answer within the request timeout (recorded as ``timeout``)."""
+
+
+class GpuPlacementError(Exception):
+    """The model is not fully on the GPU with its pinned layer count: abort the run."""
 
 
 @dataclass(frozen=True)
@@ -42,6 +59,22 @@ class GenerationResult:
     latency_s: float  # wall clock for the call
     load_s: float  # model load time reported by the server (0 when already loaded)
     done_reason: str
+
+
+@dataclass(frozen=True)
+class GpuPlacement:
+    """What a run records about where its model ran (runs.gpu_placement)."""
+
+    model: str
+    pinned_layers: int
+    total_layers: int  # the model's block count + 1 (output layer), from ``ollama show``
+    size: int  # bytes of the loaded model (``ollama ps``)
+    size_vram: int
+    fully_on_gpu: bool
+    vram: dict[str, Any] | None  # NVML reading after the load (free VRAM etc.), if available
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 class Generator(Protocol):
@@ -69,23 +102,29 @@ class OllamaGenerator:
         host: str,
         num_ctx: int,
         keep_alive: str,
-        extra_options: dict[str, int] | None = None,
+        num_gpu: int,
+        require_full_gpu: bool,
     ) -> None:
         self.model = model
         self.host = host
         self.num_ctx = num_ctx
         self.keep_alive = keep_alive
-        # Performance-only Ollama options for measurement probes (e.g. {"num_gpu": 33});
-        # never used for reported runs unless recorded in config and docs/DECISIONS.md.
-        self.extra_options = dict(extra_options or {})
+        self.num_gpu = num_gpu
+        self.require_full_gpu = require_full_gpu
 
     @classmethod
     def from_settings(cls, settings: Settings, model: str | None = None) -> OllamaGenerator:
+        name = model or settings.generation.generator_model
+        pins = settings.ollama.num_gpu
+        if name not in pins:
+            raise GpuPlacementError(f"no pinned ollama.num_gpu for {name!r} in config")
         return cls(
-            model or settings.generation.generator_model,
+            name,
             host=settings.ollama.host,
             num_ctx=settings.ollama.num_ctx,
             keep_alive=settings.ollama.keep_alive,
+            num_gpu=pins[name],
+            require_full_gpu=settings.ollama.require_full_gpu,
         )
 
     def _client(self, timeout_s: float | None) -> ollama.Client:
@@ -121,7 +160,7 @@ class OllamaGenerator:
                     "seed": seed,
                     "num_predict": max_tokens,
                     "num_ctx": self.num_ctx,
-                    **self.extra_options,
+                    "num_gpu": self.num_gpu,
                 },
                 keep_alive=self.keep_alive,
                 stream=False,
@@ -129,7 +168,11 @@ class OllamaGenerator:
         except httpx.TimeoutException as exc:
             raise GenerationTimeoutError(f"{self.model} timed out after {timeout_s}s") from exc
         except (ollama.ResponseError, httpx.HTTPError) as exc:
+            if self.require_full_gpu and "memory" in str(exc).lower():
+                raise GpuPlacementError(f"{self.model}: out of memory: {exc}") from exc
             raise GenerationError(f"{self.model}: {exc}") from exc
+        if self.require_full_gpu:
+            self._check_residency()  # catches a reload onto a partial split
         return GenerationResult(
             text=response.message.content or "",
             model=self.model,
@@ -141,9 +184,68 @@ class OllamaGenerator:
             done_reason=str(response.done_reason or ""),
         )
 
+    # -- GPU placement ------------------------------------------------------------------------
+
     def residency(self) -> dict[str, int] | None:
         """Bytes of the loaded model in total and in VRAM (``ollama ps``); None if not loaded."""
         for entry in self._client(30).ps().models:
             if entry.model == self.model:
                 return {"size": int(entry.size or 0), "size_vram": int(entry.size_vram or 0)}
         return None
+
+    @cached_property
+    def total_layers(self) -> int:
+        """The model's block count + 1 (the output layer), from ``ollama show``."""
+        info = self._client(30).show(self.model).modelinfo or {}
+        blocks = [v for k, v in info.items() if k.endswith(".block_count")]
+        if len(blocks) != 1:
+            raise GpuPlacementError(f"{self.model}: cannot read the block count from ollama show")
+        return int(blocks[0]) + 1
+
+    def _check_residency(self) -> dict[str, int]:
+        resident = self.residency()
+        if resident is None:
+            raise GpuPlacementError(f"{self.model} is not loaded after a generation")
+        if resident["size_vram"] < resident["size"]:
+            share = resident["size_vram"] / max(resident["size"], 1)
+            raise GpuPlacementError(
+                f"{self.model} is only {share:.0%} in VRAM ({resident['size_vram']:,} of "
+                f"{resident['size']:,} bytes); refusing to run on a partial GPU split"
+            )
+        return resident
+
+    def placement(self) -> GpuPlacement:
+        """Current placement, without enforcing anything (for metadata and the demo)."""
+        resident = self.residency() or {"size": 0, "size_vram": 0}
+        return GpuPlacement(
+            self.model,
+            self.num_gpu,
+            self.total_layers,
+            resident["size"],
+            resident["size_vram"],
+            resident["size"] > 0 and resident["size_vram"] >= resident["size"],
+            vram_info(),
+        )
+
+    def ensure_full_gpu(self) -> GpuPlacement:
+        """Pre-run guard: the pin is the full layer count and the loaded model is 100% in VRAM.
+
+        Loads the model with its pinned options (one short generation) and returns the
+        placement to record in the run's metadata. Raises :class:`GpuPlacementError`."""
+        if self.num_gpu != self.total_layers:
+            raise GpuPlacementError(
+                f"{self.model}: pinned num_gpu {self.num_gpu} is not the full layer count "
+                f"{self.total_layers}"
+            )
+        try:
+            self._client(300).chat(
+                model=self.model,
+                messages=[{"role": "user", "content": PROBE_PROMPT}],
+                options={"num_predict": 1, "num_ctx": self.num_ctx, "num_gpu": self.num_gpu},
+                keep_alive=self.keep_alive,
+                stream=False,
+            )
+        except (ollama.ResponseError, httpx.HTTPError) as exc:
+            raise GpuPlacementError(f"{self.model} failed to load on the GPU: {exc}") from exc
+        self._check_residency()
+        return self.placement()

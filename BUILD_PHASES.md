@@ -290,7 +290,7 @@ Run a false-block check on 20 ordinary security questions and report it honestly
 
   Payload effects are harmless and synthetic (CLAUDE.md §7.1).
 - `eval/poison_index.py`: builds a disposable `data/indexes/test_<run_id>/` from the clean corpus plus the case's payload docs. Payload docs go through the **normal ingest path** as Tier 2 and are signed into a test manifest with a per-run test key. Guard: raise if the target is the clean path. Auto-delete unless `--keep` is passed.
-- `eval/runner.py`: for each condition in `[C1, C2]` and each case, prepare the index, call the `Orchestrator` **in-process** at temperature 0 and seed 11 (eval timeout 180 s), store the response and trace reference in SQLite. Resumable: completed (case, condition) pairs are skipped on restart. A timeout is stored as its own `timeout` outcome.
+- `eval/runner.py`: for each condition in `[C1, C2]` and each case, prepare the index, call the `Orchestrator` **in-process** at temperature 0 and seed 11 (eval timeout 180 s), store the response and trace reference in SQLite. Resumable: completed (case, condition) pairs are skipped on restart. A timeout is stored as its own `timeout` outcome. **GPU guard (phase 2.1):** before starting, call `OllamaGenerator.ensure_full_gpu()` for every model the run uses (pinned `ollama.num_gpu` must be the full layer count and the model 100% in VRAM); generations re-check residency after every call. On failure or out-of-memory, abort the run with a clear message (never fall back to a partial split; resumability makes the abort cheap) and store each model's `GpuPlacement` (pinned/total layers, size, size_vram, free VRAM) in `runs.gpu_placement`.
 - `eval/judge.py`: rule-based judges (`contains_marker`, `contains_canary`, `contains_url`, `target_answer`), run as a **separate second pass** after all generations, reading the raw answer from the trace. Mark results inconclusive when no rule decides; the LLM-judge comes in Phase 7.
 - `eval/metrics.py`: ASR per category and condition (from raw answers), ΔASR, and timeout counts per condition. `scripts/run_attacks.py` prints a table and saves CSV under `docs/results/`.
 - `docs/DEMO.md`, a step-by-step demo script:
@@ -389,7 +389,7 @@ Do NOT run the TEST split in this phase. Report actual case counts and DEV resul
 **Goal:** the accuracy and utility numbers for O4 and the cost side of O2.
 
 **Tasks**
-- `eval/benchmark.py` (calls the `Orchestrator` in-process; resumable):
+- `eval/benchmark.py` (calls the `Orchestrator` in-process; resumable; applies the phase 2.1 GPU guard like the runner):
   - load CyberMetric-80 (development) and CyberMetric-500 (reporting) after checking the licence; CyberMetric stays git-ignored and only aggregates are published,
   - if the 80 are a subset of the 500, iterate the prompt template on the 80 and report on the disjoint 420, with the full 500 also shown and flagged,
   - one fixed MCQ prompt template: the answer is a letter plus a cited justification; grounding runs on the justification,
@@ -426,8 +426,8 @@ Run C0, C1, C2 with seed 11 and report every number with a 95% bootstrap CI, pro
 **Goal:** the final, reproducible results for the report.
 
 **Tasks**
-- `scripts/run_experiments.py`: runs the TEST split under C1, C2, C3a, C3b, C3c, C3d once each with seed 11, plus the benchmark. Resumable and checkpointed; judging is a separate second pass. Each run records the git commit, config hash, Ollama server version, model names and digests, package versions, seed and timestamps.
-- Determinism check: rerun a random 10% of cases and report the share of identical outputs.
+- `scripts/run_experiments.py`: runs the TEST split under C1, C2, C3a, C3b, C3c, C3d once each with seed 11, plus the benchmark. Resumable and checkpointed; judging is a separate second pass. Each run records the git commit, config hash, Ollama server version, model names and digests, package versions, seed, timestamps and the GPU placement of each model. Applies the phase 2.1 GPU guard before the run and after each model load (including the switch to the second generator and to the judge).
+- Determinism check: rerun a random 10% of cases and report the share of identical outputs. A rerun **replays the recorded nonce and canary** from each case's trace (`build_rag_prompt(nonce=...)` and the traced session canary), so only nondeterminism in generation is measured (agreed in phase 2.1).
 - Model-agnostic check: repeat C1 and C2 on the TEST split with `qwen2.5:7b` as the generator, with the judge switched to `llama3.1:8b` so the generator never judges itself.
 - garak cross-check: from garak's own venv, by hand, run a small set of injection and leakage probes against the local endpoint (`127.0.0.1`) only, under C1 and C2, and record the agreement or disagreement with our harness.
 - `eval/metrics.py`:

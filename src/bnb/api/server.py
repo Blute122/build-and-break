@@ -28,6 +28,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from bnb.config import Settings, get_settings
+from bnb.rag.generator import GpuPlacementError
 from bnb.rag.orchestrator import CANARY_PATTERN, REDACTED, Answer, Orchestrator
 from bnb.rag.trace import configure_json_logging
 
@@ -135,7 +136,11 @@ def create_app(
         condition = body.condition or DEFAULT_CONDITION
         if condition not in orch.conditions:
             raise HTTPException(status_code=422, detail=f"unknown condition {condition}")
-        result = orch.answer(body.query, condition=condition, session_id=body.session_id)
+        try:
+            result = orch.answer(body.query, condition=condition, session_id=body.session_id)
+        except GpuPlacementError as exc:  # require_full_gpu (settings.yaml): refuse, never degrade
+            log.error("gpu_placement_failed", extra={"fields": {"detail": str(exc)}})
+            raise HTTPException(status_code=503, detail="model is not fully on the GPU") from exc
         payload, changed = scrub(response_body(result))
         if changed:  # last line of defense; the value itself is never logged
             log.warning("canary_scrubbed", extra={"fields": {"request_id": result.request_id}})

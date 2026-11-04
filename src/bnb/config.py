@@ -72,6 +72,10 @@ class OllamaConfig(_Strict):
     num_ctx: int = Field(gt=0)
     max_loaded_models: int = Field(ge=1)
     keep_alive: str  # how long Ollama keeps the model loaded between calls
+    # Layers on the GPU per model (Ollama num_gpu), pinned for every run (phase 2.1).
+    num_gpu: dict[str, int]
+    # Reported runs: abort unless the model is 100% in VRAM with the full layer count.
+    require_full_gpu: bool
 
     @field_validator("host")
     @classmethod

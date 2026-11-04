@@ -190,6 +190,8 @@ HF models are pinned at revisions that ship safetensors; commit hashes and SHA-2
 
 **Hardware (RTX 4050 laptop, 6 GB VRAM, 16 GB RAM):** Ollama gets the GPU, with `OLLAMA_MAX_LOADED_MODELS=1`. bge and both DeBERTa models run on CPU.
 
+**GPU split (phase 2.1):** every model's GPU layer count is pinned in `ollama.num_gpu` (33 for llama3.1:8b, 29 for qwen2.5:7b: the full count) and sent on every call. Runs, the benchmark and experiments verify before starting and after every generation that the model is 100% in VRAM, and abort otherwise; they never fall back to a partial split. Only the live demo may use a lower split, via `config/settings.demo.yaml` (see `docs/DEMO.md`). Reported results always use `settings.yaml`.
+
 **Dev without a GPU:** `config/settings.dev.yaml` may point the generator at `llama3.2:3b` for fast iteration. All reported numbers must come from `llama3.1:8b` with `settings.yaml`.
 
 **LangChain usage rule:** use LangChain for loaders, splitters, the Chroma wrapper and the Ollama wrapper only. The **orchestrator is our own plain-Python class** that calls each stage explicitly, so every stage is visible, timed, traced and toggleable. Do not hide pipeline stages inside an opaque LangChain chain or agent.
@@ -202,10 +204,10 @@ HF models are pinned at revisions that ship safetensors; commit hashes and SHA-2
 build-and-break/
 ├── CLAUDE.md  BUILD_PHASES.md  PROGRESS.md  README.md
 ├── pyproject.toml  requirements.in  requirements.txt (pinned, with hashes)  requirements-torch.txt  .env.example  .gitignore
-├── config/        settings.yaml  settings.dev.yaml  experiments.yaml  tiers.yaml
+├── config/        settings.yaml  settings.dev.yaml  settings.demo.yaml  experiments.yaml  tiers.yaml
 │                  sources.yaml (download allow-list)  cve_selection.yaml (generated, with reasons)
 ├── src/bnb/
-│   ├── config.py  hf.py (pinned safetensors-only HF snapshots)
+│   ├── config.py  hf.py (pinned safetensors-only HF snapshots)  gpu.py (NVML VRAM readings)
 │   ├── ingest/    loaders.py cleaner.py chunker.py embedder.py manifest.py build_index.py
 │   │              sources.py download.py sources_md.py cwe.py guards.py index_store.py ids.py
 │   ├── rag/       retriever.py prompt_builder.py generator.py orchestrator.py citations.py trace.py

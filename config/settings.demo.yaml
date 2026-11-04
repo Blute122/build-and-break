@@ -1,0 +1,9 @@
+# Live-demo overlay, merged on top of settings.yaml when BNB_SETTINGS points here (docs/DEMO.md).
+# ONLY for the live demo: reported results always use settings.yaml, whose GPU split is pinned
+# and guarded. The demo machine also runs a browser, Streamlit and maybe screen sharing, which
+# take VRAM, so the demo may put fewer layers on the GPU and does not abort on a partial split.
+
+ollama:
+  num_gpu:
+    llama3.1:8b: 30   # 3 layers on the CPU leave about 0.4 GB of VRAM headroom; lower if needed
+  require_full_gpu: false

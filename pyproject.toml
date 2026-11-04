@@ -5,8 +5,18 @@ description = "Security-domain RAG assistant with integrated OWASP LLM Top 10 (2
 requires-python = ">=3.11,<3.12"
 readme = "README.md"
 
+# Editable install (phase 2.1) so "import bnb" works the same in scripts, tests and uvicorn:
+#   .venv\Scripts\python.exe -m pip install -e . --no-deps --no-build-isolation
+# --no-build-isolation builds with the venv's own setuptools instead of downloading an unpinned
+# copy from PyPI.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.pytest.ini_options]
-pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "-ra"
 markers = [

@@ -569,3 +569,79 @@ the named entry is boosted. The weight is still 0.1 and is still to be tuned on 
 The per-request nonce and per-session canary make every prompt unique, so a rerun with new
 values is not an identical rerun. The determinism check should replay the traced canary and
 nonce (both are recorded).
+
+## 2026-11-04 — Phase 2.1: pinned GPU split, GPU guard, demo overlay, editable install
+
+### Decision: pin `num_gpu` for every reported run
+- `ollama.num_gpu` in `config/settings.yaml` is **33 for llama3.1:8b and 29 for qwen2.5:7b**,
+  the full layer count (block count + the output layer). This was verified against
+  `ollama show`: `llama.block_count` 32 and `qwen2.block_count` 28. It is sent on every call.
+- **Reason:** Ollama's default layer split depends on the VRAM free at load time, so it is not a
+  fixed configuration. In Phase 2 it chose 26 of 33 layers while about 1.8 GB was free, and a
+  different split changes outputs even at temperature 0. Pinning makes runs reproducible and
+  roughly halves compute time.
+- **Measured** with the pin (run `latency-20261104T024621-1778b0`, same 10 questions as
+  Phase 2):
+  - llama3.1:8b had 33/33 layers, 5.28 of 5.28 GB in VRAM, 775 MiB free.
+  - End to end: median 5.0 s and p95 9.8 s (Phase 2 default split: 8.9 s and 23.6 s).
+  - qwen2.5:7b passes the same guard: 29/29 layers, 4.76 GB, 1,283 MiB free.
+  - The Phases 7-9 estimate is now 6.8-14.1 h of generation, down from 12-32 h.
+- Supersedes the Phase 2 "not adopted" note. The `extra_options` probe parameter was removed.
+
+### GPU guard (condition 1)
+- `OllamaGenerator.ensure_full_gpu()` is the pre-run guard. It:
+  - checks that the pin equals the model's full layer count (from `ollama show`);
+  - loads the model with its pinned options (a one-token generation);
+  - checks `ollama ps` for `size_vram == size`, i.e. 100% in VRAM;
+  - returns a `GpuPlacement` record: model, pinned and total layers, size, size_vram, and an
+    NVML VRAM reading including free VRAM.
+- With `ollama.require_full_gpu: true` (settings.yaml), **every generation re-checks residency
+  afterwards**. A reload onto a partial split (for example after `keep_alive` expires, or when
+  switching between generator and judge) is caught on the first affected call. An
+  out-of-memory error from Ollama is treated the same way.
+- **The failure type is `GpuPlacementError`, deliberately not a `GenerationError`.** The
+  orchestrator never turns it into a per-case outcome, and no trace or outcome is written for
+  the aborted case. It propagates and **aborts the whole run with a clear message**, so one run
+  never mixes configurations. The API answers 503. `measure_latency.py` exits with code 2.
+- **About "the pinned layer count":** Ollama's API does not report how many layers it loaded.
+  The guard combines two facts it can check: the pin it sent equals the full count, and 100% of
+  the loaded model is in VRAM. With a partial split `size_vram < size`, which the Phase 2 run
+  showed (75%). The recorded "loaded layers" is the verified pin.
+- **Run metadata:** `runs.gpu_placement` (SQLite migration v2, JSON) stores each model's
+  placement. `scripts/check_env.py` fails for a model with no pin.
+- **Free VRAM** is read through NVML (`bnb/gpu.py`, via ctypes against the driver's own
+  `nvml.dll`), so there is no new dependency and no CUDA context in our process (a torch CUDA
+  context would itself take VRAM from Ollama). If NVML is unavailable, the field is null.
+- The runner, benchmark and experiment scripts do not exist yet (Phases 5, 8 and 9).
+  BUILD_PHASES.md now requires each of them to call the guard before starting, record the
+  placement, and abort on failure.
+
+### Demo overlay (condition 2)
+- `config/settings.demo.yaml` sets llama3.1:8b to 30 layers and `require_full_gpu: false`. It
+  is used only for the live demo, via `BNB_SETTINGS`.
+- Reported results always use `settings.yaml`. `docs/DEMO.md` states the distinction.
+- The overlay changes the config hash, so demo traces can be told apart from reported ones.
+- `settings.dev.yaml` pins `llama3.2:3b` to 29 layers and also disables the guard (dev only).
+
+### Determinism (condition 3)
+Agreed: the Phase 9 determinism rerun replays each case's recorded nonce and canary from its
+trace. BUILD_PHASES.md Phase 9 now says so.
+
+### Editable install (condition 4)
+- `pyproject.toml` gained a `[build-system]` (setuptools) and src-layout package discovery.
+  `bnb` is installed with
+  `.venv\Scripts\python.exe -m pip install -e . --no-deps --no-build-isolation`.
+- **Deviation:** `--no-build-isolation` is added to the requested command, so the build uses
+  the venv's own setuptools (84.2.1) instead of downloading an unpinned copy from PyPI.
+- The `sys.path` workarounds in `scripts/` and pytest's `pythonpath` were removed, and uvicorn no
+  longer needs `--app-dir src`. `check_env.py` checks that `bnb` comes from this checkout's
+  `src/`.
+
+### Ollama server environment (found while doing this)
+- The Ollama tray app had restarted its own server without the `OLLAMA_MODELS` user variable,
+  so it saw only `~/.ollama` (llama3.2 models), not `E:\ollama-models`. It also lacked
+  `OLLAMA_MAX_LOADED_MODELS=1`.
+- With the team member's approval, both Ollama processes were stopped and `ollama serve` was
+  restarted on 127.0.0.1:11434 with `OLLAMA_MODELS=E:\ollama-models` and
+  `OLLAMA_MAX_LOADED_MODELS=1`. The model digests match Phase 0.
+- README notes `OLLAMA_MODELS`. Starting Ollama from the tray app is not a valid setup for runs.

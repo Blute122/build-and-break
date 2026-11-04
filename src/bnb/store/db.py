@@ -90,6 +90,11 @@ MIGRATIONS: tuple[str, ...] = (
     CREATE INDEX idx_outcomes_run_condition ON outcomes (run_id, condition);
     CREATE INDEX idx_benchmark_run_condition ON benchmark_results (run_id, condition);
     """,
+    # v2 (phase 2.1): GPU placement of each run's models, checked before the run and after
+    # every model load (JSON: model, pinned and total layers, size, size_vram, free VRAM).
+    """
+    ALTER TABLE runs ADD COLUMN gpu_placement TEXT;
+    """,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

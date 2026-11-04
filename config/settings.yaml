@@ -25,6 +25,15 @@ ollama:
   num_ctx: 4096
   max_loaded_models: 1
   keep_alive: 30m
+  # Layers on the GPU, pinned per model for every reported run (phase 2.1; see DECISIONS.md).
+  # Full count = the model's block count + 1 (the output layer). Ollama's own split depends on
+  # free VRAM at load time, so it is not a fixed configuration.
+  num_gpu:
+    llama3.1:8b: 33
+    qwen2.5:7b: 29
+  # Runs abort (never fall back to a partial split) unless the model is 100% in VRAM with the
+  # pinned, full layer count. Checked before a run and after every generation.
+  require_full_gpu: true
 
 generation:
   generator_model: llama3.1:8b

@@ -31,11 +31,20 @@ def test_env_override_parses_yaml_values() -> None:
     assert s.retrieval.top_k == 7
 
 
-def test_dev_overlay_changes_only_the_generator() -> None:
+def test_dev_overlay_changes_only_the_generator_and_its_gpu_pin() -> None:
     base = load_settings(environ={})
     dev = load_settings(environ={"BNB_SETTINGS": "config/settings.dev.yaml"})
     assert dev.generation.generator_model == "llama3.2:3b"
-    assert dev.model_dump(exclude={"generation"}) == base.model_dump(exclude={"generation"})
+    assert dev.ollama.num_gpu["llama3.2:3b"] == 29 and not dev.ollama.require_full_gpu
+    exclude = {"generation": True, "ollama": {"num_gpu", "require_full_gpu"}}
+    assert dev.model_dump(exclude=exclude) == base.model_dump(exclude=exclude)
+
+
+def test_demo_overlay_changes_only_the_gpu_split() -> None:
+    base = load_settings(environ={})
+    demo = load_settings(environ={"BNB_SETTINGS": "config/settings.demo.yaml"})
+    exclude = {"ollama": {"num_gpu", "require_full_gpu"}}
+    assert demo.model_dump(exclude=exclude) == base.model_dump(exclude=exclude)
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.5", "example.com"])  # noqa: S104

@@ -12,8 +12,6 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
 import httpx
 
 from bnb.config import REPO_ROOT, HFModelConfig, Settings, load_settings
@@ -39,6 +37,16 @@ def check_python() -> Check:
     if status == PASS and not in_venv:
         status = WARN
     return Check("python", status, detail)
+
+
+def check_install() -> Check:
+    """bnb must come from this checkout's src/ via the editable install (pip install -e .)."""
+    import bnb
+
+    where = Path(bnb.__file__).resolve().parent
+    if where == (REPO_ROOT / "src" / "bnb").resolve():
+        return Check("bnb install", PASS, f"editable, {where}")
+    return Check("bnb install", FAIL, f"imported from {where}; run pip install -e . --no-deps")
 
 
 def check_torch() -> list[Check]:
@@ -78,8 +86,12 @@ def check_ollama(settings: Settings) -> list[Check]:
         ]
     )
     for model in wanted:
-        if model in present:
-            checks.append(Check(f"model {model}", PASS, f"digest {present[model][:12]}"))
+        pin = settings.ollama.num_gpu.get(model)
+        if model in present and pin is None:
+            checks.append(Check(f"model {model}", FAIL, "no pinned ollama.num_gpu in config"))
+        elif model in present:
+            detail = f"digest {present[model][:12]}, num_gpu pinned to {pin}"
+            checks.append(Check(f"model {model}", PASS, detail))
         else:
             checks.append(Check(f"model {model}", FAIL, f"missing; run: ollama pull {model}"))
     return checks
@@ -124,7 +136,13 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = load_settings()
-    checks = [check_python(), *check_torch(), *check_ollama(settings), check_dotenv()]
+    checks = [
+        check_python(),
+        check_install(),
+        *check_torch(),
+        *check_ollama(settings),
+        check_dotenv(),
+    ]
     if not args.skip_hf:
         checks.extend(check_hf_models(settings))
     print_table(checks)

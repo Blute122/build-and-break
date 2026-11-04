@@ -56,7 +56,8 @@ def main() -> int:
         judge_calls = round(attack * JUDGE_SHARE)
         low = rag_calls * rag + mcq_calls * mcq + judge_calls * judge
         high = (rag_calls + retries) * rag_p95 + mcq_calls * mcq + judge_calls * judge
-        print(f"{run['run_id']}  options {run['extra_options']}  on GPU {run['fully_on_gpu']}")
+        layers = run.get("num_gpu", run.get("extra_options"))  # older runs: extra_options
+        print(f"{run['run_id']}  num_gpu {layers}  on GPU {run['fully_on_gpu']}")
         print(f"  generation fit: {a:.2f} s + {b * 1000:.1f} ms/output token")
         print(f"  other stages: {overhead:.2f} s")
         print(f"  per call: RAG median {rag:.1f} s (p95 {rag_p95:.1f} s)")

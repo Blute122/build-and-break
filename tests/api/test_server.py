@@ -126,3 +126,15 @@ def test_startup_fails_closed_when_the_orchestrator_cannot_be_built() -> None:
     app = create_app(broken, settings=SETTINGS, allowed_clients=TEST_CLIENTS)
     with pytest.raises(RuntimeError, match="does not verify"), TestClient(app):
         pass
+
+
+def test_gpu_placement_failure_is_a_503_not_a_degraded_answer(orch) -> None:
+    from bnb.rag.generator import GpuPlacementError
+
+    def placement_lost(*args, **kwargs):
+        raise GpuPlacementError("llama3.1:8b is only 75% in VRAM")
+
+    orch.answer = placement_lost
+    with client_for(orch) as client:
+        r = client.post("/ask", json={"query": "q"})
+    assert r.status_code == 503 and r.json()["detail"] == "model is not fully on the GPU"
