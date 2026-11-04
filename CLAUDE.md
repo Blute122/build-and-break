@@ -203,6 +203,7 @@ HF models are pinned at revisions that ship safetensors; commit hashes and SHA-2
 ```
 build-and-break/
 ├── CLAUDE.md  BUILD_PHASES.md  PROGRESS.md  README.md
+├── .streamlit/config.toml (UI on 127.0.0.1, no telemetry)
 ├── pyproject.toml  requirements.in  requirements.txt (pinned, with hashes)  requirements-torch.txt  .env.example  .gitignore
 ├── config/        settings.yaml  settings.dev.yaml  settings.demo.yaml  experiments.yaml  tiers.yaml
 │                  sources.yaml (download allow-list)  cve_selection.yaml (generated, with reasons)
@@ -215,7 +216,7 @@ build-and-break/
 │   ├── eval/      schema.py split.py poison_index.py runner.py judge.py metrics.py benchmark.py
 │   ├── store/     db.py
 │   ├── api/       server.py
-│   └── ui/        chat_app.py dashboard.py
+│   └── ui/        chat_app.py render.py (inert rendering helpers) dashboard.py
 ├── data/          raw/ processed/ indexes/{clean,test_*}/ manifests/ eval/{cybermetric,benign,attacks}/ runs/
 │                  authored/{tier2,restricted}/ (team-written, committed)  SOURCES.md  sources.lock.json
 ├── scripts/       (Python CLI entry points: check_env, download_sources, select_cves, build_index, sanity_recall,

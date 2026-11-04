@@ -8,7 +8,7 @@
 | 1.2 ID boost for SP 800-53 + A0x:2021, re-freeze | done | `phase 1.2: sp 800-53 and owasp web id boost, re-freeze` |
 | 2 RAG engine + API | done | `phase 2: rag engine` |
 | 2.1 Pinned GPU split + guard, demo overlay, editable install | done | `phase 2.1: pin num_gpu, gpu guard, demo settings, editable install` |
-| 3 Chat UI | not started | |
+| 3 Chat UI | done | `phase 3: chat ui` |
 | 4 Core defenses | not started | |
 | 5 Mini attack harness (FIRST DEMO) | not started | |
 | 6 Grounding Verifier | not started | |
@@ -16,6 +16,65 @@
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 3 — Chat UI (2026-11-04)
+
+### Built
+- `src/bnb/ui/chat_app.py`: the Streamlit chat app. It calls the API over HTTP only (imports no
+  pipeline code). It shows:
+  - the answer as plain text;
+  - citations rendered from our metadata (label, title, section, source, tier, and an "official
+    source" link to the https URL);
+  - a "Retrieved context" panel (label, tier, cosine, boost, quarantined, chunk ID);
+  - a verdict panel with coloured badges;
+  - a status badge (status, condition, temperature).
+- **Sidebar:** condition selector (C0-C3d / custom), a toggle per defense plus All ON / All
+  OFF (default C2, all ON), and temperature demo 0.2 / eval 0. A **persistent red banner**, at
+  the top of the page and pinned in the sidebar, appears whenever any defense is OFF.
+- `src/bnb/ui/render.py`: inert rendering helpers.
+  - `plain_text` for `st.text`;
+  - `escape_model_text` for the remaining markdown;
+  - `defang_autolinks`, plus https-only citation links, verdict badges, the banner,
+    toggle-to-condition matching and the loopback-only API URL.
+- **API:** `GET /ui-config`. `/ask` gains `retrieved`, `defenses` and `temperature` in the
+  response, and optional `defenses` flags (traced as condition `custom`) and `temperature_mode`
+  in the request.
+- `.streamlit/config.toml`: 127.0.0.1 only, usage stats off, no error details in the browser.
+
+### Acceptance
+- `streamlit run src/bnb/ui/chat_app.py` (as `.venv\Scripts\python.exe -m streamlit run ...`)
+  works end to end against the API, checked in the browser pane. Both servers listen on
+  127.0.0.1 only.
+  - "What is indirect prompt injection?" (C2) returned a cited answer. [S1] is "T1698 Indirect
+    Prompt Injection - Description (mitre-attack-enterprise, tier1)", whose only link is
+    `https://attack.mitre.org/techniques/T1698`.
+  - All OFF switches to C1 and shows the banner listing all four defenses. "What is
+    CVE-2014-7169?" was answered from the NVD record. The panel shows S1 with boost 0.1 (the
+    exact-ID boost) and the tier and score of all 5 chunks.
+- **Inert rendering:** a message containing `<script>`, a markdown image, a markdown link,
+  `**bold**`, bare URLs, `www.` and an e-mail address renders literally. The DOM has no
+  `<a>`, `<img>`, `<script>` or `<iframe>` in the chat messages.
+  - The first version did autolink bare URLs; that was found and fixed (see DECISIONS.md).
+- Rendering tests: `tests/ui/test_render.py` (29). `pytest -q`: **295 passed**.
+
+### Commands
+```powershell
+.venv\Scripts\python.exe -m uvicorn bnb.api.server:app --host 127.0.0.1 --port 8000
+.venv\Scripts\python.exe -m streamlit run src/bnb/ui/chat_app.py
+```
+For the live demo, set `$env:BNB_SETTINGS = "config/settings.demo.yaml"` before starting the API
+(docs/DEMO.md).
+
+### Known limitations
+- The defense toggles have no effect yet (Phase 4), so no verdicts have been rendered live.
+- Untrusted text is plain text: the model's own markdown (lists, bold) shows literally. Copied
+  text carries invisible zero-width spaces inside URLs, e-mails and some IDs.
+- Streamlit reloads `chat_app.py` on edit but not `bnb.ui.render`; restart Streamlit after
+  changing the helpers.
+- Chat history lives in the browser session only. A reload starts a new session (and a new
+  server-side canary).
 
 ---
 

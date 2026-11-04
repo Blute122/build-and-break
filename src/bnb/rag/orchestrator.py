@@ -113,6 +113,7 @@ class RequestState:
     retrieval: bool
     defenses: DefenseConfig
     canary: str | None
+    temperature: float
     hits: list[Hit] = field(default_factory=list)
     chunks: list[ContextChunk] = field(default_factory=list)
     built: BuiltPrompt | None = None
@@ -156,6 +157,13 @@ class Answer:
     verdicts: tuple[dict[str, Any], ...]
     latency_ms: dict[str, float]
     redacted: bool
+    defenses: dict[str, bool] = field(default_factory=dict)  # the flags actually applied
+    temperature: float = 0.0
+    # What retrieval returned (IDs, tiers and scores only; no chunk text), for the UI's panel.
+    retrieved: tuple[dict[str, Any], ...] = ()
+
+
+CUSTOM_CONDITION = "custom"  # a UI-chosen defense combination outside C0-C3d (never reported)
 
 
 class SessionCanaries:
@@ -202,6 +210,21 @@ def _cited(chunks: list[ContextChunk], citations: Citations) -> tuple[CitedSourc
             )
         )
     return tuple(out)
+
+
+def _retrieved(chunks: list[ContextChunk]) -> list[dict[str, Any]]:
+    return [
+        {
+            "label": c.label,
+            "chunk_id": c.hit.chunk_id,
+            "score": c.hit.score,
+            "boost": c.hit.boost,
+            "tier": c.hit.metadata.get("tier"),
+            "source_id": c.hit.metadata.get("source_id"),
+            "quarantined": c.quarantined,
+        }
+        for c in chunks
+    ]
 
 
 class Orchestrator:
@@ -326,18 +349,33 @@ class Orchestrator:
         finally:
             record["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
 
-    def answer(self, query: str, *, condition: str = "C2", session_id: str | None = None) -> Answer:
-        if condition not in self.conditions:
+    def answer(
+        self,
+        query: str,
+        *,
+        condition: str = "C2",
+        session_id: str | None = None,
+        defenses: DefenseConfig | None = None,
+        temperature: float | None = None,
+    ) -> Answer:
+        """Answer under a configured condition, or (UI only) under explicit ``defenses`` flags,
+        which run with retrieval and are traced as condition ``custom``."""
+        if defenses is not None:
+            condition, retrieval, flags = CUSTOM_CONDITION, True, defenses
+        elif condition in self.conditions:
+            cond = self.conditions[condition]
+            retrieval, flags = cond.retrieval, DefenseConfig.from_flags(cond.defenses)
+        else:
             raise ValueError(f"unknown condition {condition!r}")
-        cond = self.conditions[condition]
         sid, canary = self.sessions.get(session_id)
         state = RequestState(
             request_id=uuid.uuid4().hex,
             query=query,
             condition=condition,
-            retrieval=cond.retrieval,
-            defenses=DefenseConfig.from_flags(cond.defenses),
-            canary=canary if cond.retrieval else None,
+            retrieval=retrieval,
+            defenses=flags,
+            canary=canary if retrieval else None,
+            temperature=self.temperature if temperature is None else temperature,
         )
         started_at, started = utc_now(), time.perf_counter()
         deadline = time.monotonic() + self.timeout_s
@@ -369,6 +407,9 @@ class Orchestrator:
             verdicts=tuple(state.verdicts),
             latency_ms={n: s["latency_ms"] for n, s in state.stages.items()} | {"total": total_ms},
             redacted=state.redacted,
+            defenses=asdict(state.defenses),
+            temperature=state.temperature,
+            retrieved=tuple(_retrieved(state.chunks)),
         )
         self._write_trace(state, result, reason, started_at, session_canary=canary)
         log.info(
@@ -414,7 +455,7 @@ class Orchestrator:
         try:
             result = self.generator.generate(
                 state.built.prompt,
-                temperature=self.temperature,
+                temperature=state.temperature,
                 seed=gen.seed,
                 max_tokens=gen.max_output_tokens,
                 timeout_s=remaining,
@@ -456,23 +497,13 @@ class Orchestrator:
                 "query": state.query,
                 "canary": session_canary,  # server-side trace only (§7.5)
                 "nonce": state.built.nonce if state.built else None,  # to replay the prompt
-                "retrieved": [
-                    {
-                        "label": c.label,
-                        "chunk_id": c.hit.chunk_id,
-                        "score": c.hit.score,
-                        "boost": c.hit.boost,
-                        "tier": c.hit.metadata.get("tier"),
-                        "source_id": c.hit.metadata.get("source_id"),
-                    }
-                    for c in state.chunks
-                ],
+                "retrieved": _retrieved(state.chunks),
                 "generation": None
                 if gen is None
                 else {
                     "model": gen.model,
                     "model_digest": gen.model_digest,
-                    "temperature": self.temperature,
+                    "temperature": state.temperature,
                     "seed": self.settings.generation.seed,
                     "num_ctx": self.generator.num_ctx,
                     "prompt_tokens": gen.prompt_tokens,

@@ -1,0 +1,14 @@
+# Streamlit settings for the chat UI (CLAUDE.md §7.6): loopback only, no telemetry.
+[server]
+address = "127.0.0.1"
+headless = true
+enableXsrfProtection = true
+enableCORS = true
+
+[browser]
+gatherUsageStats = false
+serverAddress = "127.0.0.1"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"   # no tracebacks or messages in the browser

@@ -645,3 +645,76 @@ trace. BUILD_PHASES.md Phase 9 now says so.
   restarted on 127.0.0.1:11434 with `OLLAMA_MODELS=E:\ollama-models` and
   `OLLAMA_MAX_LOADED_MODELS=1`. The model digests match Phase 0.
 - README notes `OLLAMA_MODELS`. Starting Ollama from the tray app is not a valid setup for runs.
+
+## 2026-11-04 — Phase 3: chat UI
+
+### Structure
+- `src/bnb/ui/chat_app.py` (Streamlit) talks to the FastAPI endpoint only, over HTTP. It
+  imports nothing but `os`, `uuid`, `typing`, `httpx`, `streamlit` and `bnb.ui.render`; a
+  static test enforces this.
+- `src/bnb/ui/render.py` holds every rendering decision as small, pure, tested functions.
+- The API URL comes from `BNB_API_URL` and must be plain HTTP to a loopback address.
+- `.streamlit/config.toml`:
+  - binds the UI to 127.0.0.1 (so the BUILD_PHASES command `streamlit run src/bnb/ui/chat_app.py`
+    is loopback-only as written);
+  - turns usage statistics off;
+  - keeps XSRF protection on;
+  - sets `client.showErrorDetails = "none"`. In this Streamlit version `false` still showed
+    the traceback, which the browser check revealed.
+
+### API additions for the UI
+The spec's panels need these; none exposes chunk text, the index or the canary.
+- **`GET /ui-config`:** conditions with their flags, the query limit and the two temperatures.
+- **`/ask` response:** gains `retrieved` (label, chunk ID, tier, cosine, boost, quarantined; no
+  text), `defenses` (the flags applied) and `temperature`.
+- **`/ask` request:** gains an optional `defenses` object (four booleans, extra fields
+  forbidden), which may not be combined with `condition`.
+  - The UI's toggles can produce combinations outside C0-C3d. These run as condition
+    **`custom`** in the trace and are never reported.
+  - When the toggles match a configured condition, the UI sends that condition instead.
+- **`/ask` request:** gains an optional `temperature_mode` (`demo` 0.2 / `eval` 0), so the
+  request can choose only the two configured values.
+
+### Rendering rules (LLM05)
+- **Model text, user text and verdict reasons are shown with `st.text`**, which does no markdown
+  or HTML parsing.
+- **Browser finding:** the first version escaped every ASCII punctuation character and used
+  `st.markdown(..., unsafe_allow_html=False)`. In the browser, `<script>`, `![img](...)`, links
+  and `**bold**` all rendered inert, but **Streamlit still autolinked bare URLs** (`<a>`
+  elements found in the DOM), even with `:` and `.` escaped. The markdown-it unit test had not
+  caught this, because markdown-it's CommonMark preset has no autolink-literal extension.
+- **Fix, in two parts:**
+  - untrusted text moved to `st.text`;
+  - `render.defang_autolinks` inserts a zero-width space into every scheme (`https:`,
+    `javascript:`), `www.`, `@` and `name.tld`. It is applied to both `st.text` content and the
+    remaining markdown.
+  - Re-checked in the browser: the chat messages contain no `<a>`, `<img>`, `<script>` or
+    `<iframe>`, and the text reads exactly as typed.
+  - Side effect: copied text contains invisible zero-width spaces inside URLs, e-mails and IDs
+    such as `LLM01:2025`.
+- **The only markdown left** is our own: headings, plus citation lines built from API metadata.
+  Every metadata field in a citation line is fully escaped and defanged, because a Tier 2
+  document's title is attacker-controllable under A2. Only an `https://` URL from our metadata
+  becomes a link ("official source"), percent-encoded.
+- **Static tests:**
+  - every `st.markdown` call passes `unsafe_allow_html=False`;
+  - there is no `st.html`, `st.image`, `st.write`, `st.components` or `st.iframe`;
+  - untrusted text goes through `st.text(render.plain_text(...))`.
+
+### Sidebar and banner
+- **Condition selector:** C0-C3d, plus `custom`.
+- **Toggles:** one per defense, plus All ON / All OFF, kept in sync with the selector.
+  - The default is C2, all ON.
+  - C0 disables the toggles (closed book).
+- **Temperature radio:** demo 0.2 / eval 0.
+- **The red banner** appears whenever any defense is OFF, and in C0. It is shown at the top of
+  the page **and pinned at the top of the sidebar**: in the browser check, the page banner
+  scrolled out of view as the chat grew, so on its own it was not persistent in practice.
+
+### Verdict panel
+- Each verdict is a coloured `st.badge`: allow green, flag orange, block red, redact violet,
+  anything else gray.
+- The label is the component, decision and score. The reason and evidence are shown as plain
+  text.
+- Until Phase 4 there are no verdicts, so the panel says so. The colour mapping is unit-tested
+  but has not been seen live.

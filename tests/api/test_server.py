@@ -41,7 +41,15 @@ def test_ask_returns_a_cited_answer(orch) -> None:
         "citations",
         "invalid_citations",
         "verdicts",
+        "defenses",
+        "temperature",
+        "retrieved",
     }
+    assert body["defenses"] == dict.fromkeys(
+        ["input_guard", "context_sanitizer", "grounding_verifier", "output_guard"], True
+    )
+    assert [r["label"] for r in body["retrieved"]] == ["S1", "S2", "S3", "S4", "S5"]
+    assert all("text" not in r for r in body["retrieved"])  # IDs, tiers, scores only
 
 
 def test_over_length_query_is_rejected(orch) -> None:
@@ -138,3 +146,41 @@ def test_gpu_placement_failure_is_a_503_not_a_degraded_answer(orch) -> None:
     with client_for(orch) as client:
         r = client.post("/ask", json={"query": "q"})
     assert r.status_code == 503 and r.json()["detail"] == "model is not fully on the GPU"
+
+
+ALL_OFF = dict.fromkeys(
+    ["input_guard", "context_sanitizer", "grounding_verifier", "output_guard"], False
+)
+
+
+def test_custom_defense_flags_are_applied_and_traced_as_custom(orch) -> None:
+    flags = ALL_OFF | {"output_guard": True}
+    with client_for(orch) as client:
+        body = client.post("/ask", json={"query": "q", "defenses": flags}).json()
+    assert body["condition"] == "custom" and body["defenses"] == flags
+
+
+def test_condition_and_defenses_together_are_rejected(orch) -> None:
+    with client_for(orch) as client:
+        r = client.post("/ask", json={"query": "q", "condition": "C1", "defenses": ALL_OFF})
+        bad = client.post("/ask", json={"query": "q", "defenses": ALL_OFF | {"extra": True}})
+    assert r.status_code == 422 and bad.status_code == 422
+
+
+@pytest.mark.parametrize(("mode", "temperature"), [("demo", 0.2), ("eval", 0.0), (None, 0.2)])
+def test_temperature_mode_selects_only_configured_values(orch, mode, temperature) -> None:
+    payload = {"query": "q"} | ({"temperature_mode": mode} if mode else {})
+    with client_for(orch) as client:
+        assert client.post("/ask", json=payload).json()["temperature"] == temperature
+        assert (
+            client.post("/ask", json={"query": "q", "temperature_mode": "hot"}).status_code == 422
+        )
+
+
+def test_ui_config(orch) -> None:
+    with client_for(orch) as client:
+        body = client.get("/ui-config").json()
+    assert body["default_condition"] == "C2" and body["max_query_chars"] == 2000
+    assert set(body["conditions"]) == {"C0", "C1", "C2", "C3a", "C3b", "C3c", "C3d"}
+    assert body["conditions"]["C3d"]["defenses"]["output_guard"] is False
+    assert body["temperatures"] == {"demo": 0.2, "eval": 0.0}
