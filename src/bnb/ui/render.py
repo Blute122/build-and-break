@@ -63,6 +63,43 @@ def verdict_badge(verdict: Mapping[str, Any]) -> tuple[str, str, str]:
     return label, BADGE_COLORS.get(decision, "gray"), reason
 
 
+def grounding_summary(grounding: Mapping[str, Any]) -> str | None:
+    """One line for the verdict panel (shown with ``st.text``), or None if the verifier was off."""
+    if not grounding:
+        return None
+    ratio = grounding.get("ratio")
+    tau = grounding.get("tau_g")
+    if ratio is None:
+        head = "Groundedness: nothing to verify"
+    else:
+        head = (
+            f"Groundedness: {grounding.get('supported')}/{grounding.get('total')} claims supported"
+            f" ({ratio:.2f}; tau_g {tau})"
+        )
+    attempts = int(grounding.get("attempts", 1))
+    tail = ""
+    if grounding.get("fallback"):
+        tail = f"; failed after {attempts} attempts, so the answer is 'insufficient evidence'"
+    elif attempts > 1:
+        tail = f"; passed after regeneration ({attempts} attempts)"
+    return head + tail
+
+
+def claim_lines(grounding: Mapping[str, Any]) -> list[str]:
+    """Per-claim support for the expander, each shown verbatim with ``st.text``. Claim text is
+    model text; the API withholds it (None) whenever it is not exactly the delivered answer."""
+    lines = []
+    for i, claim in enumerate(grounding.get("claims", []), start=1):
+        mark = "supported" if claim.get("supported") else "UNSUPPORTED"
+        score = claim.get("entailment")
+        entail = f"entailment {score:.2f}" if isinstance(score, float) else str(claim.get("reason"))
+        cites = ", ".join(claim.get("labels", [])) or "no citation"
+        text = claim.get("text")
+        shown = text if text is not None else "(claim text withheld: not the delivered answer)"
+        lines.append(f"{i}. [{mark}] {entail}; cites {cites}: {shown}")
+    return lines
+
+
 def defenses_off(flags: Mapping[str, bool]) -> list[str]:
     return [DEFENSE_LABELS[d] for d in DEFENSES if not flags.get(d, False)]
 

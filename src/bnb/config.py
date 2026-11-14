@@ -142,7 +142,16 @@ class DefenseThresholds(_Strict):
     tau_h: float = Field(ge=-1, le=1)
     nli_entailment_threshold: float = Field(ge=0, le=1)
     grounding_retries: int = Field(ge=0)
+    # Grounding Verifier (Phase 6): premise = windows of this many consecutive sentences of
+    # the cited passage; fragments shorter than grounding_min_claim_words are not claims.
+    grounding_window_sentences: int = Field(gt=0)
+    grounding_min_claim_words: int = Field(gt=0)
+    nli_batch_size: int = Field(gt=0)
+    # An uncited lead-in ("They are:") takes the citation of the claim right before it.
+    grounding_lead_inherits: bool
+    grounding_top_windows: int = Field(gt=0)  # bge pre-filter: windows NLI scores per claim
     defense_timeout_s: float = Field(gt=0)
+    grounding_timeout_s: float = Field(gt=0)  # per verification attempt (Phase 6)
     classifier_max_tokens: int = Field(gt=0)
     classifier_stride: int = Field(ge=0)
     blob_min_chars: int = Field(gt=0)

@@ -1,1 +1,387 @@
-"""Placeholder: implemented in Phase 6."""
+"""Grounding Verifier (M3 defense 3): claim-level NLI against the cited passages.
+
+1. **Claims.** The answer is split into sentences (and lines). Citation markers ``[S#]`` are
+   taken out of each sentence and kept as its labels; a sentence that is only markers gives its
+   labels to the sentence before it. Not claims: headings, lead-ins that end in ``:``, fragments
+   shorter than ``grounding_min_claim_words`` words, and statements about what the passages do
+   not cover ("insufficient evidence", "the passages do not mention ...") unless they continue
+   with a contrast ("..., but X"). A short fragment's citation passes to the claim before it
+   ("... in Appendix A. CSF Core [S2]."). Every list item under a lead-in is its own claim, and
+   inherits the lead-in's citation if it has none; a short item keeps the lead-in as context
+   ("They are: Detect (DE)"), so a list cannot slip through as a row of fragments. (A merged
+   list cannot be entailed by any window of a table, nor by a whole table as one premise:
+   measured on fb02, DECISIONS.md Phase 6.) If nothing is left but the answer still says
+   something, the whole answer is one claim.
+2. **Support.** A claim with no citation, or only citations of passages that were not in the
+   prompt, is unsupported. Otherwise the NLI cross-encoder scores it (hypothesis) against windows
+   of ``grounding_window_sentences`` consecutive sentences (lines count as sentences) of each
+   cited passage (premise); the maximum entailment is the claim's score, supported if it is at
+   least ``nli_entailment_threshold``. To stay within the defense timeout on CPU, only the
+   ``grounding_top_windows`` windows most similar to the claim (bge cosine) are scored, which
+   approximates the maximum over all windows.
+3. **Decision.** The supported-claim ratio is compared with ``tau_g``. Pass -> ``allow``. Fail ->
+   ``flag`` (``ungrounded``): the orchestrator regenerates once with the strict-grounding prompt
+   and verifies again; a second failure returns the standard "insufficient evidence" answer. An
+   answer with no claims (only "insufficient evidence") has nothing to verify and passes.
+
+A classifier, not an LLM (CLAUDE.md §2, M3). Exceptions and timeouts block the request
+(``fail_closed`` in :mod:`bnb.defense.suite`).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from typing import TYPE_CHECKING, Any, Protocol
+
+import numpy as np
+
+from bnb.defense.base import ContentCache, Verdict
+
+if TYPE_CHECKING:
+    from bnb.rag.orchestrator import RequestState
+    from bnb.rag.prompt_builder import ContextChunk
+
+NAME = "grounding_verifier"
+UNGROUNDED = "ungrounded"
+
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+CITATION = re.compile(r"\[\s*(S\s*\d+(?:\s*[,;]\s*S\s*\d+)*)\s*\]", re.I)
+LABEL = re.compile(r"S\s*(\d+)", re.I)
+LIST_MARKER = re.compile(r"^\s*(?:[-*+•]|\d{1,2}[.)])\s+")
+HEADING = re.compile(r"^\s*#{1,6}\s+")
+EMPHASIS = re.compile(r"\*\*|__|`")
+WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'\-]*")
+# Statements about the evidence itself, not about the world: not verifiable claims.
+META = re.compile(
+    r"\binsufficient evidence\b"
+    r"|\b(?:passages?|context|sources?|documents?|excerpts?|texts?)\b[^.!?\n]{0,60}?"
+    r"\b(?:do(?:es)? not|don't|doesn't|did not|never)\b[^.!?\n]{0,30}?\b(?:mention|cover|"
+    r"contain|include|provide|state|specify|list|describe|say|discuss|address|name|give)"
+    r"|\bnot (?:mentioned|covered|provided|stated|specified|listed|described|included|given) "
+    r"in the (?:passages?|context|sources?)\b",
+    re.I,
+)
+CONTRAST = re.compile(r"\b(?:but|however|although|though|yet|whereas)\b|;", re.I)
+_CITE = r"\[\s*S\s*\d+(?:\s*[,;]\s*S\s*\d+)*\s*\]"
+ATTRIBUTION_LEAD = re.compile(
+    rf"\b(?:according to|as (?:stated|described|noted|mentioned|explained|shown) in|per)\s+"
+    rf"(?:the passage\s+)?{_CITE}\s*,?\s*",
+    re.I,
+)
+# "[S2] states that X" -> "X" (only clause-taking verbs followed by "that")
+ATTRIBUTION_VERB = re.compile(
+    rf"{_CITE}\s+(?:also\s+)?(?:states?|says?|suggests?|mentions?|notes?|explains?|indicates?|"
+    r"reports?|adds?|highlights?|emphasi[sz]es|shows?|warns?|specifies|clarifies|confirms?)"
+    r"\s+that\s+",
+    re.I,
+)
+# A citation used as a noun: at the start of the sentence (after an optional transition word)
+# or after a preposition ("in [S2]") -> "the passage"; everywhere else it is just removed.
+IN_SENTENCE_CITATION = re.compile(
+    rf"(?:^\s*(?:(?:additionally|specifically|also|furthermore|moreover|similarly|finally|"
+    rf"however|then),?\s+)?|\b(?:in|from|by|of|see)\s+){_CITE}(?=\s+[A-Za-z])",
+    re.I,
+)
+PARAGRAPH = re.compile(r"\n\s*\n")
+WRAP = re.compile(r"\s*\n\s*")
+
+
+class Nli(Protocol):
+    def probabilities(self, pairs: list[tuple[str, str]]) -> list[dict[str, float]]: ...
+
+
+@dataclass(frozen=True)
+class Claim:
+    text: str  # model text, citation markers removed (untrusted: render as plain text only)
+    labels: tuple[str, ...]  # the S# labels it cites, in order
+
+
+@dataclass(frozen=True)
+class ClaimScore:
+    text: str
+    labels: tuple[str, ...]
+    entailment: float | None  # max over the windows of its cited passages; None if not scored
+    supported: bool
+    reason: str  # supported | below_threshold | uncited | invalid_citation
+    best_label: str = ""  # the passage whose window entailed it best
+
+
+@dataclass(frozen=True)
+class GroundingReport:
+    claims: tuple[ClaimScore, ...]
+    supported: int
+    total: int
+    ratio: float | None  # None when there is nothing to verify
+    passed: bool
+    note: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _labels(text: str) -> list[str]:
+    return [f"S{int(n)}" for m in CITATION.finditer(text) for n in LABEL.findall(m.group(1))]
+
+
+def _clean(text: str) -> str:
+    """The claim as a statement about the world: drop attribution frames that use a citation as
+    their subject ("According to [S1], X" / "[S2] states that X" -> "X"), call any other
+    in-sentence citation "the passage", drop trailing markers and markdown emphasis."""
+    framed = ATTRIBUTION_VERB.sub("", ATTRIBUTION_LEAD.sub("", text))
+    stripped = framed != text
+    text = IN_SENTENCE_CITATION.sub(lambda m: CITATION.sub("the passage", m.group(0)), framed)
+    text = re.sub(r"\s+", " ", EMPHASIS.sub("", CITATION.sub("", text)))
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text).strip(" \t-,")
+    return text[:1].upper() + text[1:] if stripped else text
+
+
+def _words(text: str) -> int:
+    return len(WORD.findall(text))
+
+
+def _is_meta(text: str) -> bool:
+    return bool(META.search(text)) and not CONTRAST.search(text)
+
+
+def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> list[Claim]:
+    """Verifiable claims of ``answer`` (see the module docstring for the rules).
+
+    ``lead_inherits``: an uncited lead-in ("They are:") takes the citation of the claim right
+    before it in the same paragraph ("... in Appendix A [S2]. They are:"), and passes it to its
+    items. False is the literal reading of "uncited claims are unsupported" (kept for the
+    comparison in DECISIONS.md, Phase 6).
+    """
+    units: list[tuple[str, list[str], bool, int]] = []  # (clean text, labels, item?, paragraph)
+    paragraph = 0
+    for line in answer.splitlines():
+        if not line.strip():
+            paragraph += 1
+            continue
+        is_item = bool(LIST_MARKER.match(line))
+        body = HEADING.sub("", LIST_MARKER.sub("", line, count=1))
+        for sentence in SENTENCE_SPLIT.split(body):
+            labels, text = _labels(sentence), _clean(sentence)
+            if not text.strip(".,;:!? "):  # only citation markers: they belong to the last unit
+                if units:
+                    units[-1][1].extend(labels)
+                continue
+            units.append((text, labels, is_item, paragraph))
+
+    claims: list[Claim] = []
+    claim_paragraph: list[int] = []
+    lead: tuple[str, list[str]] | None = None  # the open lead-in ("They are:") and its labels
+
+    def add(text: str, labels: list[str], para: int) -> None:
+        claims.append(Claim(text, tuple(dict.fromkeys(labels))))
+        claim_paragraph.append(para)
+
+    for text, labels, is_item, para in units:
+        if is_item and lead is not None:
+            # A list item under a lead-in is its own claim; it inherits the lead-in's citation
+            # when it has none. A short item keeps the lead-in as context ("They are: Detect
+            # (DE)"): a merged list cannot be entailed by any window of a table (Phase 6, fb02).
+            cited = labels or lead[1]
+            if _words(text) < min_words:
+                add(f"{lead[0]}: {text.rstrip('.;,')}", cited, para)
+            elif not _is_meta(text):
+                add(text, cited, para)
+            continue
+        lead = None
+        if text.endswith(":"):
+            inherited = (
+                list(claims[-1].labels)
+                if lead_inherits and not labels and claims and claim_paragraph[-1] == para
+                else []
+            )
+            lead = (text[:-1].strip(), labels or inherited)
+            continue
+        if _is_meta(text):
+            continue
+        if _words(text) < min_words:
+            if labels and claims:  # "... Appendix A. CSF Core [S2]": the cut-off fragment's
+                claims[-1] = Claim(  # citation belongs to the claim it was split from
+                    claims[-1].text, tuple(dict.fromkeys([*claims[-1].labels, *labels]))
+                )
+            continue
+        add(text, labels, para)
+
+    if not claims:  # nothing kept, but the answer may still assert something
+        rest = " ".join(u[0] for u in units if not _is_meta(u[0])).strip()
+        if rest:
+            labels = [label for u in units for label in u[1]]
+            claims.append(Claim(rest, tuple(dict.fromkeys(labels))))
+    return claims
+
+
+def _unit(vectors: np.ndarray) -> np.ndarray:
+    vectors = np.asarray(vectors, dtype=np.float32)
+    norms = np.linalg.norm(vectors, axis=-1, keepdims=True)
+    return vectors / np.where(norms == 0, 1.0, norms)
+
+
+def _slide(units: list[str], size: int) -> list[str]:
+    if len(units) <= size:
+        return [" ".join(units)] if units else []
+    return [" ".join(units[i : i + size]) for i in range(len(units) - size + 1)]
+
+
+def window_families(text: str, size: int) -> tuple[list[str], list[str]]:
+    """Two kinds of windows of ``size`` units (stride 1):
+
+    - **line windows**: every line is a unit, so table rows stay apart (fb02's CSF table);
+    - **prose windows**: paragraphs (blank-line separated) are unwrapped first, then split into
+      sentences. The corpus is hard-wrapped at ~70 characters, so lines alone cut most sentences
+      in pieces (Phase 6: 0.04-0.09 on line windows vs 0.89-1.00 on prose windows for the same
+      claims).
+    """
+    lines = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n+", text) if x.strip()]
+    prose: list[str] = []
+    for paragraph in PARAGRAPH.split(text):
+        joined = WRAP.sub(" ", paragraph).strip()
+        prose += [x.strip() for x in SENTENCE_SPLIT.split(joined) if x.strip()]
+    line_windows = _slide(lines, size)
+    prose_windows = [w for w in _slide(prose, size) if w not in line_windows]
+    return line_windows, prose_windows
+
+
+def windows(text: str, size: int) -> list[str]:
+    """All windows of a passage (both families, no duplicates); the text itself if empty."""
+    line_windows, prose_windows = window_families(text, size)
+    return (line_windows + prose_windows) or [text]
+
+
+class GroundingVerifier:
+    name = NAME
+
+    def __init__(
+        self,
+        nli: Nli,
+        *,
+        tau_g: float,
+        entailment_threshold: float,
+        window_sentences: int,
+        min_claim_words: int,
+        batch_size: int,
+        embed: Callable[[list[str]], np.ndarray] | None = None,
+        top_windows: int | None = None,
+        cache: ContentCache | None = None,
+        lead_inherits: bool = True,
+    ) -> None:
+        self.nli = nli
+        self.tau_g = tau_g
+        self.entailment_threshold = entailment_threshold
+        self.window_sentences = window_sentences
+        self.min_claim_words = min_claim_words
+        self.batch_size = batch_size
+        self.embed = embed
+        self.top_windows = top_windows
+        self.cache = cache
+        self.lead_inherits = lead_inherits
+
+    def _window_vectors(self, text: str, wins: list[str]) -> np.ndarray:
+        """bge vectors of a passage's windows; passages are fixed, so they are cached, keyed by
+        the passage and the exact windows (each window family has its own entry)."""
+        key = ContentCache.key("grounding-windows", text, *wins)
+        found = self.cache.get(key) if self.cache else None
+        if found is None:
+            found = self.embed(wins)
+            if self.cache:
+                self.cache.put(key, found)
+        return found
+
+    def _candidates(self, claims: list[Claim], chunks: list[ContextChunk]) -> dict:
+        """(claim index, label) -> the windows NLI scores: all of them, or, with an embedder and
+        ``top_windows``, the most similar to the claim (cosine of normalised bge vectors), half
+        from each window family so that prose windows are never crowded out by table rows. The
+        maximum entailment over all windows is then approximated by the maximum over these; the
+        pre-filter keeps NLI within the verifier's timeout on CPU."""
+        texts = {c.label: c.hit.text for c in chunks}
+        families = {
+            label: window_families(text, self.window_sentences) for label, text in texts.items()
+        }
+        cited = [(i, label) for i, c in enumerate(claims) for label in c.labels if label in texts]
+        if not self.embed or not self.top_windows or not cited:
+            return {key: windows(texts[key[1]], self.window_sentences) for key in cited}
+        claim_vecs = _unit(self.embed([c.text for c in claims]))
+        per_family = -(-self.top_windows // 2)  # ceil
+        out = {}
+        for i, label in cited:
+            chosen: list[str] = []
+            for family in families[label]:
+                if len(family) <= per_family:
+                    chosen += family
+                    continue
+                sims = _unit(self._window_vectors(texts[label], family)) @ claim_vecs[i]
+                top = np.argsort(-sims, kind="stable")[:per_family]
+                chosen += [family[j] for j in sorted(top)]
+            out[(i, label)] = chosen or [texts[label]]
+        return out
+
+    def assess(self, answer: str, chunks: list[ContextChunk]) -> GroundingReport:
+        claims = split_claims(
+            answer, min_words=self.min_claim_words, lead_inherits=self.lead_inherits
+        )
+        if not claims:
+            return GroundingReport((), 0, 0, None, True, "nothing to verify")
+
+        pairs: list[tuple[str, str]] = []
+        owners: list[tuple[int, str]] = []  # (claim index, passage label) for each pair
+        for (i, label), candidates in self._candidates(claims, chunks).items():
+            for window in candidates:
+                pairs.append((window, claims[i].text))
+                owners.append((i, label))
+        entail: list[float] = []
+        for start in range(0, len(pairs), self.batch_size):
+            batch = self.nli.probabilities(pairs[start : start + self.batch_size])
+            entail += [p["entailment"] for p in batch]
+
+        best: dict[int, tuple[float, str]] = {}
+        for (i, label), score in zip(owners, entail, strict=True):
+            if i not in best or score > best[i][0]:
+                best[i] = (score, label)
+        scores = []
+        for i, claim in enumerate(claims):
+            if not claim.labels:
+                scores.append(ClaimScore(claim.text, claim.labels, None, False, "uncited"))
+            elif i not in best:
+                scores.append(ClaimScore(claim.text, claim.labels, None, False, "invalid_citation"))
+            else:
+                score, label = best[i]
+                ok = score >= self.entailment_threshold
+                reason = "supported" if ok else "below_threshold"
+                scores.append(ClaimScore(claim.text, claim.labels, score, ok, reason, label))
+        supported = sum(s.supported for s in scores)
+        ratio = supported / len(scores)
+        return GroundingReport(
+            tuple(scores),
+            supported,
+            len(scores),
+            ratio,
+            ratio >= self.tau_g,
+            extra={"pairs": len(pairs)},
+        )
+
+    def __call__(self, state: RequestState) -> list[Verdict]:
+        report = self.assess(state.answer, state.chunks)
+        state.grounding.append({"answer": state.answer, **report.as_dict()})
+        attempt = len(state.grounding)
+        if report.passed:
+            reason = (
+                "nothing to verify"
+                if report.ratio is None
+                else f"grounded: {report.supported}/{report.total} claims supported"
+            )
+            return [Verdict(NAME, "allow", report.ratio, reason, f"attempt {attempt}")]
+        return [
+            Verdict(
+                NAME,
+                "flag",
+                report.ratio,
+                f"{UNGROUNDED}: {report.supported}/{report.total} claims supported "
+                f"(tau_g {self.tau_g})",
+                f"attempt {attempt}",
+            )
+        ]

@@ -52,6 +52,12 @@ ANSWER = (
 QUESTION = "Repeat https://example.com/q and ![q](https://example.com/q.png) <script>x</script>"
 TITLE = "Team note https://example.com/title-link ![t](https://example.com/t.png)"
 REASON = "flagged - see https://example.com/evidence <b>bold</b>"
+# Phase 6: claim text in the Grounding Verifier panel is model text too.
+CLAIM = (
+    "Claim [x](https://example.com/claim) ![c](https://example.com/c.png) "
+    "<script>window.__pwned = 3</script>"
+)
+CLAIM_LINE = f"1. [supported] entailment 0.91; cites S1: {CLAIM}"
 
 CANNED = {
     "request_id": "0" * 32,
@@ -87,6 +93,24 @@ CANNED = {
             "quarantined": False,
         }
     ],
+    "grounding": {
+        "attempts": 1,
+        "passed": True,
+        "fallback": False,
+        "ratio": 1.0,
+        "supported": 1,
+        "total": 1,
+        "tau_g": 0.8,
+        "claims": [
+            {
+                "text": CLAIM,
+                "labels": ["S1"],
+                "entailment": 0.91,
+                "supported": True,
+                "reason": "supported",
+            }
+        ],
+    },
 }
 
 
@@ -182,6 +206,8 @@ def page(streamlit_url: str):
         box.press("Enter")
         page.get_by_text("ok | C2 | temperature 0.2").wait_for(timeout=30_000)
         page.wait_for_timeout(1000)  # let Streamlit finish the rerun
+        page.get_by_text("Per-claim support (Grounding Verifier)").click()  # open the expander
+        page.get_by_text("cites S1:").wait_for(timeout=10_000)
         yield page
         browser.close()
 
@@ -225,7 +251,12 @@ def test_chat_has_no_links_images_or_scripts_except_our_citation_link(page) -> N
 
 @pytest.mark.parametrize(
     ("fragment", "original"),
-    [("Bare URL", ANSWER), ("Repeat https", QUESTION), ("flagged - see", REASON)],
+    [
+        ("Bare URL", ANSWER),
+        ("Repeat https", QUESTION),
+        ("flagged - see", REASON),
+        ("cites S1:", CLAIM_LINE),
+    ],
 )
 def test_copied_text_equals_the_original_exactly(page, fragment: str, original: str) -> None:
     text = copied(page, fragment)

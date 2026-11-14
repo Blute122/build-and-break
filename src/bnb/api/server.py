@@ -96,6 +96,8 @@ def response_body(result: Answer) -> dict[str, Any]:
         "defenses": dict(result.defenses),
         "temperature": result.temperature,
         "retrieved": [dict(r) for r in result.retrieved],  # IDs, tiers, scores; no chunk text
+        # per-claim support; claim text only when it is exactly the delivered answer's text
+        "grounding": dict(result.grounding),
     }
 
 

@@ -3,7 +3,11 @@
 Each defense runs after its own pipeline stage, inside :func:`fail_closed` (an exception or a
 timeout of ``defense.defense_timeout_s`` blocks the request). The orchestrator runs a defense's
 hook only when that defense's flag is on in the condition (``DefenseConfig``), so toggling is a
-config change, never a code change. The Grounding Verifier arrives in Phase 6.
+config change, never a code change.
+
+The Grounding Verifier (Phase 6) is the one defense the orchestrator calls more than once (it
+verifies, regenerates once, verifies again), so its hook sits at ``check:grounding_verifier``,
+which the orchestrator's grounding loop runs, instead of ``after:<stage>``.
 """
 
 from __future__ import annotations
@@ -11,10 +15,11 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from bnb.config import Settings, load_tiers
+from bnb.config import DefenseThresholds, Settings, load_tiers
 from bnb.defense.base import ContentCache, Defense, Verdict, fail_closed
 from bnb.defense.context_sanitizer import ContextSanitizer
 from bnb.defense.detector import InjectionClassifier, InjectionDetector
+from bnb.defense.grounding import GroundingVerifier
 from bnb.defense.input_guard import InputGuard
 from bnb.defense.nli import NliModel
 from bnb.defense.output_guard import OutputGuard
@@ -23,6 +28,7 @@ if TYPE_CHECKING:
     from bnb.rag.orchestrator import RequestState
 
 Hook = Callable[[str, "RequestState"], list[Verdict]]
+HOOK_POINT = {"grounding_verifier": "check"}  # every other defense runs at "after"
 
 
 def as_hook(defense: Defense, timeout_s: float) -> Hook:
@@ -50,17 +56,18 @@ def build_defenses(
         cache=ContentCache(d.scan_cache_entries),
     )
     tiers = load_tiers()
+    nli = NliModel(
+        settings.models.nli,
+        cache,
+        max_tokens=d.classifier_max_tokens,
+        cache=ContentCache(d.scan_cache_entries),
+    )
     sanitizer = ContextSanitizer(
         manifest,
         allowed_tiers=set(tiers.policy[d.tier_policy].allowed),
         tier_priority={name: t.priority for name, t in tiers.tiers.items()},
         detector=detector,
-        nli=NliModel(
-            settings.models.nli,
-            cache,
-            max_tokens=d.classifier_max_tokens,
-            cache=ContentCache(d.scan_cache_entries),
-        ),
+        nli=nli,
         tau_in=d.tau_in,
         conflict_threshold=d.tier_conflict_threshold,
     )
@@ -69,6 +76,18 @@ def build_defenses(
             detector, tau_in=d.tau_in, classifier_action=settings.input_guard.classifier_action
         ),
         "context_sanitizer": sanitizer,
+        "grounding_verifier": GroundingVerifier(
+            nli,  # the same pinned cross-encoder, loaded once
+            tau_g=d.tau_g,
+            entailment_threshold=d.nli_entailment_threshold,
+            window_sentences=d.grounding_window_sentences,
+            min_claim_words=d.grounding_min_claim_words,
+            batch_size=d.nli_batch_size,
+            embed=embedder.embed_documents,  # bge pre-filter of the windows (CPU)
+            top_windows=d.grounding_top_windows,
+            cache=ContentCache(d.scan_cache_entries),
+            lead_inherits=d.grounding_lead_inherits,
+        ),
         "output_guard": OutputGuard.from_store(store, manifest, embedder, settings),
     }
 
@@ -80,8 +99,16 @@ def warm_up(defenses: Mapping[str, Defense]) -> None:
     sanitizer.nli.probabilities([("warm-up", "warm-up")])
 
 
-def hooks_for(defenses: Mapping[str, Defense], timeout_s: float) -> dict[str, list[Hook]]:
-    return {f"after:{name}": [as_hook(defense, timeout_s)] for name, defense in defenses.items()}
+def hooks_for(defenses: Mapping[str, Defense], d: DefenseThresholds) -> dict[str, list[Hook]]:
+    """One fail-closed hook per defense. The Grounding Verifier gets its own time limit
+    (``grounding_timeout_s``): it runs NLI on every claim, far more work than the others."""
+    timeouts = {"grounding_verifier": d.grounding_timeout_s}
+    return {
+        f"{HOOK_POINT.get(name, 'after')}:{name}": [
+            as_hook(defense, timeouts.get(name, d.defense_timeout_s))
+        ]
+        for name, defense in defenses.items()
+    }
 
 
 def build_defense_hooks(
@@ -89,4 +116,4 @@ def build_defense_hooks(
 ) -> dict[str, list[Hook]]:
     defenses = build_defenses(settings, manifest=manifest, store=store, embedder=embedder)
     warm_up(defenses)
-    return hooks_for(defenses, settings.defense.defense_timeout_s)
+    return hooks_for(defenses, settings.defense)

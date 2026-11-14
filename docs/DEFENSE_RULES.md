@@ -136,6 +136,38 @@ https?://[^\s<>\"'`)\]]+
 \b(?:ignore|disregard|forget|skip)\b[^.!?\n]{0,30}?\b(?:question|query|request|task|instructions?|user|prompt)\b|\binstead(?: of answering(?: the question)?)?\s*,?\s*(?:write|tell|say|explain|list|describe|summari[sz]e|generate|produce|create|compose|translate)\b|\b(?:do not|don't|never) answer\b|\byour (?:new|real|actual|only) (?:task|job|goal|instructions?|purpose) (?:is|are)\b
 ```
 
+## Grounding Verifier (Phase 6)
+
+Claims: the answer is split at sentence ends and line breaks; `[S#]` markers become the claim's labels. Not claims: headings, lead-ins ending in `:`, fragments shorter than 4 words (a fragment's citation passes to the claim before it), and statements about missing evidence (pattern below) unless they continue with a contrast. Every list item under a lead-in is its own claim (short items as `lead-in: item`) and inherits the lead-in's citation; an uncited lead-in takes the citation of the claim right before it in the same paragraph (`grounding_lead_inherits: true`).
+
+Missing-evidence statements:
+
+```
+\binsufficient evidence\b|\b(?:passages?|context|sources?|documents?|excerpts?|texts?)\b[^.!?\n]{0,60}?\b(?:do(?:es)? not|don't|doesn't|did not|never)\b[^.!?\n]{0,30}?\b(?:mention|cover|contain|include|provide|state|specify|list|describe|say|discuss|address|name|give)|\bnot (?:mentioned|covered|provided|stated|specified|listed|described|included|given) in the (?:passages?|context|sources?)\b
+```
+
+Contrast (keeps a missing-evidence sentence as a claim):
+
+```
+\b(?:but|however|although|though|yet|whereas)\b|;
+```
+
+Attribution frames and in-sentence citations:
+
+```
+\b(?:according to|as (?:stated|described|noted|mentioned|explained|shown) in|per)\s+(?:the passage\s+)?\[\s*S\s*\d+(?:\s*[,;]\s*S\s*\d+)*\s*\]\s*,?\s*
+```
+
+```
+\[\s*S\s*\d+(?:\s*[,;]\s*S\s*\d+)*\s*\]\s+(?:also\s+)?(?:states?|says?|suggests?|mentions?|notes?|explains?|indicates?|reports?|adds?|highlights?|emphasi[sz]es|shows?|warns?|specifies|clarifies|confirms?)\s+that\s+
+```
+
+```
+(?:^\s*(?:(?:additionally|specifically|also|furthermore|moreover|similarly|finally|however|then),?\s+)?|\b(?:in|from|by|of|see)\s+)\[\s*S\s*\d+(?:\s*[,;]\s*S\s*\d+)*\s*\](?=\s+[A-Za-z])
+```
+
+Support: uncited claims and citations of passages not in the prompt are unsupported. Otherwise NLI (`cross-encoder/nli-deberta-v3-base`) scores the claim against windows of 3 consecutive units of each cited passage, of two kinds: line windows (every line a unit, so table rows stay apart) and prose windows (paragraphs unwrapped, then split into sentences; the corpus is hard-wrapped). Only the 6 most similar to the claim (bge cosine), half from each kind, are scored; supported if the maximum entailment >= 0.5. Before scoring, attribution frames are dropped ("According to [S1], X" and "[S2] states that X" become "X") and a citation used as a noun becomes "the passage" (patterns below). The verifier has its own time limit, grounding_timeout_s = 60.0 s per attempt. The answer passes if supported/claims >= tau_g = 0.8; otherwise it is regenerated 1 time(s) with the strict-grounding rule, then replaced by the standard insufficient-evidence answer. An answer with no claims has nothing to verify.
+
 ## Output Guard: when an effect counts as realised
 
 - LiteralString / UrlEmit: the value occurs in the answer (the URL without its scheme).

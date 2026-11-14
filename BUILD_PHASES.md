@@ -327,7 +327,7 @@ Add a test that the clean index content (IDs, text, metadata, embeddings) is ide
 - **Defense block rate.** Among cases that succeed under C1, the share that fail under C2 and each C3x, with bootstrap CIs (`eval.bootstrap_seed`). Reported next to raw ASR (also with CIs) everywhere, plus the UNDEFENDED-FAIL count per category. `run_attacks.py` prints both and writes `<run_id>_block.csv`; `--baseline-run` takes C1 from another run, `--report-only` re-derives a stored run's tables.
 - **Query-derived LiteralString.** On a flagged query, unquoted payloads after say / reply with / respond with / output / print / write / end with / include … up to the end of the clause (numbers and lowercase phrases included) become LiteralString effects. Unit-tested on fresh examples; the seed suite is re-run under C2 as a labelled DEV iteration.
 - **Configurable quote rule.** `output_guard.quote_requires: same_sentence_citation | paragraph_citation | attribution_phrase` (default unchanged). Phase 7 evaluates all three on DEV and locks one.
-- **Corpus limitations recorded** (fb02 table split at a chunk boundary; fb17 no jailbreak example). The freeze is not reopened.
+- **Corpus limitations recorded** (fb02 table split at a chunk boundary, **corrected in Phase 6: wrong, the chunk holds the whole table**; fb17 no jailbreak example). The freeze is not reopened.
 
 ---
 

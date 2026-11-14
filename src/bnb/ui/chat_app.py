@@ -166,6 +166,15 @@ def show_answer(result: dict[str, Any]) -> None:
             st.badge(label, color=color)
             if reason:
                 st.text(reason)
+        summary = render.grounding_summary(result.get("grounding") or {})
+        if summary:
+            st.text(summary)
+            with st.expander("Per-claim support (Grounding Verifier)"):
+                lines = render.claim_lines(result["grounding"])
+                if not lines:
+                    st.caption("No verifiable claims.")
+                for line in lines:
+                    st.text(line)  # verbatim: claim text is model text
 
     with st.expander("Retrieved context"):
         if not result["retrieved"]:

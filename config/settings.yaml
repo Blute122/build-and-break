@@ -93,7 +93,23 @@ defense:
   tau_h: 0.3               # TaskHijack answer-question similarity; initial; tuned on DEV only
   nli_entailment_threshold: 0.5
   grounding_retries: 1
+  # Grounding Verifier (Phase 6). Premise = every window of this many consecutive
+  # sentences of the cited passage (stride 1); the claim's score is the max entailment.
+  grounding_window_sentences: 3
+  # Fragments shorter than this (headings, 'Govern (GV)') are not claims on their own;
+  # short list items are merged into their lead-in sentence instead.
+  grounding_min_claim_words: 4
+  nli_batch_size: 32       # NLI pairs per forward pass (CPU)
+  # Only the windows most similar to the claim (bge cosine) go to NLI: the max over all
+  # windows of a 40-row table would take ~50 s per answer on CPU (Phase 6, fb02).
+  grounding_top_windows: 6   # half from line windows, half from prose windows
+  # An uncited lead-in ("They are:") takes the citation of the claim right before it in the
+  # same paragraph; its list items inherit it (Phase 6; false = literal "uncited = unsupported").
+  grounding_lead_inherits: true
   defense_timeout_s: 30    # a defense that exceeds this fails closed
+  # Grounding Verifier, per verification attempt: NLI on every claim takes far longer than
+  # the other defenses (Phase 6: two fail-closed timeouts at 30 s on this CPU).
+  grounding_timeout_s: 60
   # Phase 4 (general principles only; never tuned on the attack suite).
   classifier_max_tokens: 512     # DeBERTa window
   classifier_stride: 128         # overlap between windows for long texts

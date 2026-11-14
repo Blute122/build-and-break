@@ -44,6 +44,7 @@ def test_ask_returns_a_cited_answer(orch) -> None:
         "defenses",
         "temperature",
         "retrieved",
+        "grounding",  # Phase 6: per-claim support; {} when the verifier did not run
     }
     assert body["defenses"] == dict.fromkeys(
         ["input_guard", "context_sanitizer", "grounding_verifier", "output_guard"], True

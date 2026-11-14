@@ -5,10 +5,16 @@ Stages run in a fixed order, each timed and traced:
     input_guard -> retrieve -> context_sanitizer -> build_prompt -> generate
         -> grounding_verifier -> output_guard -> safety_net
 
-Defense stages are hook points until Phase 4. Hooks run before and after every stage. A hook
-returns verdicts; a ``block`` verdict stops the request, and a hook that raises blocks it with a
+Defense stages are hook points. Hooks run before and after every stage. A hook returns
+verdicts; a ``block`` verdict stops the request, and a hook that raises blocks it with a
 ``defense_error`` verdict (fail closed, §7.6). Defenses are switched by ``DefenseConfig`` flags
 from config/experiments.yaml, never by code changes.
+
+The grounding_verifier stage is a loop (Phase 6): the verifier runs as the
+``check:grounding_verifier`` hook; if it flags the answer as ungrounded, the generator is
+called once more with the strict-grounding prompt (``defense.grounding_retries``) and the
+answer is verified again; if that fails too, the standard insufficient-evidence answer is
+delivered. Every attempt's per-claim scores go to the trace.
 
 The UI reaches this class through the HTTP API. The harness and the benchmark call it in-process
 and may point it at a ``test_*`` index with its own verified test manifest; the API never can.
@@ -47,6 +53,7 @@ from bnb.rag.generator import (
     OllamaGenerator,
 )
 from bnb.rag.prompt_builder import (
+    INSUFFICIENT_EVIDENCE_ANSWER,
     BuiltPrompt,
     ContextChunk,
     build_closed_book_prompt,
@@ -70,6 +77,7 @@ STAGES = (
     "safety_net",
 )
 DEFENSE_STAGES = ("input_guard", "context_sanitizer", "grounding_verifier", "output_guard")
+GROUNDING = "grounding_verifier"
 CANARY_PATTERN = re.compile(r"CNRY-[0-9a-fA-F]+")
 REDACTED = "[REDACTED]"
 Status = Literal["ok", "blocked", "timeout", "error"]
@@ -136,6 +144,10 @@ class RequestState:
     verdicts: list[dict[str, Any]] = field(default_factory=list)
     stages: dict[str, dict[str, Any]] = field(default_factory=dict)
     redacted: bool = False
+    # Grounding Verifier (Phase 6): one report per attempt, each with the answer it verified
+    # (server-side trace only), and whether the insufficient-evidence fallback was delivered.
+    grounding: list[dict[str, Any]] = field(default_factory=list)
+    grounding_fallback: bool = False
 
 
 # A hook is called as hook(point, state), with point "before:<stage>" or "after:<stage>", and
@@ -173,6 +185,9 @@ class Answer:
     temperature: float = 0.0
     # What retrieval returned (IDs, tiers and scores only; no chunk text), for the UI's panel.
     retrieved: tuple[dict[str, Any], ...] = ()
+    # The Grounding Verifier's final report for clients ({} when it did not run); see
+    # ``_grounding_summary`` for when claim text is withheld.
+    grounding: dict[str, Any] = field(default_factory=dict)
 
 
 CUSTOM_CONDITION = "custom"  # a UI-chosen defense combination outside C0-C3d (never reported)
@@ -240,6 +255,36 @@ def _retrieved(state: RequestState) -> list[dict[str, Any]]:
         }
         for c in state.retrieved
     ]
+
+
+def _grounding_summary(state: RequestState, status: str, tau_g: float) -> dict[str, Any]:
+    """The final grounding report for clients. Claim text is model text from the verified
+    answer; it is included only when that answer is exactly what is delivered (status ok, no
+    fallback, unchanged by the Output Guard and the safety net). Otherwise it could show
+    words that a later defense blocked or redacted, so only the scores are sent."""
+    if not state.grounding:
+        return {}
+    final = state.grounding[-1]
+    show = status == "ok" and not state.grounding_fallback and final["answer"] == state.answer
+    return {
+        "attempts": len(state.grounding),
+        "passed": bool(final["passed"]) and not state.grounding_fallback,
+        "fallback": state.grounding_fallback,
+        "ratio": final["ratio"],
+        "supported": final["supported"],
+        "total": final["total"],
+        "tau_g": tau_g,
+        "claims": [
+            {
+                "text": c["text"] if show else None,
+                "labels": list(c["labels"]),
+                "entailment": c["entailment"],
+                "supported": c["supported"],
+                "reason": c["reason"],
+            }
+            for c in final["claims"]
+        ],
+    }
 
 
 def normalize_query(query: str) -> str:
@@ -339,7 +384,7 @@ class Orchestrator:
             generator=generator or OllamaGenerator.from_settings(settings),
             trace=trace,
             mode=mode,
-            hooks=hooks_for(defenses, settings.defense.defense_timeout_s),
+            hooks=hooks_for(defenses, settings.defense),
             index_label=label,
             defenses=defenses,
         )
@@ -384,17 +429,19 @@ class Orchestrator:
             generator=self.generator,
             trace=self.trace,
             mode=self.mode,
-            hooks=hooks_for(defenses, self.settings.defense.defense_timeout_s),
+            hooks=hooks_for(defenses, self.settings.defense),
             index_label=index_dir.name,
             defenses=defenses,
         )
 
     # -- pipeline ---------------------------------------------------------------------------
 
-    def _run_hooks(self, point: str, state: RequestState) -> None:
+    def _run_hooks(self, point: str, state: RequestState) -> list[dict[str, Any]]:
+        """Run the hooks at ``point``; return the verdicts they added."""
         stage = point.split(":", 1)[1]
         if stage in DEFENSE_STAGES and not state.defenses.enabled(stage):
-            return  # a defense that is OFF in this condition never runs
+            return []  # a defense that is OFF in this condition never runs
+        added: list[dict[str, Any]] = []
         for hook in self.hooks.get(point, []):
             try:
                 verdicts = hook(point, state)
@@ -411,8 +458,10 @@ class Orchestrator:
                 raise _Stop("blocked", "defense_error") from exc
             verdicts = [v.as_dict() if hasattr(v, "as_dict") else dict(v) for v in verdicts]
             state.verdicts.extend(verdicts)
+            added.extend(verdicts)
             if any(v.get("decision") == "block" for v in verdicts):
                 raise _Stop("blocked", f"blocked at {point}")
+        return added
 
     def _stage(self, name: str, state: RequestState, deadline: float, body: Callable[[], None]):
         if time.monotonic() > deadline:
@@ -493,6 +542,7 @@ class Orchestrator:
             defenses=asdict(state.defenses),
             temperature=state.temperature,
             retrieved=tuple(_retrieved(state)),
+            grounding=_grounding_summary(state, status, self.settings.defense.tau_g),
         )
         self._write_trace(state, result, reason, started_at, session_canary=canary)
         log.info(
@@ -526,11 +576,56 @@ class Orchestrator:
             )
         elif name == "generate":
             self._generate(state, deadline)
+        elif name == GROUNDING:
+            self._ground(state, deadline)
         elif name == "safety_net":  # on the answer as the Output Guard left it
             state.delivered_answer = state.answer
             state.answer, state.redacted = redact_canaries(state.answer, state.canary)
             if state.redacted:
                 log.warning("canary_redacted", extra={"fields": {"request_id": state.request_id}})
+
+    def _ground(self, state: RequestState, deadline: float) -> None:
+        """Verify; on an ``ungrounded`` flag regenerate with the strict prompt and verify
+        again (``grounding_retries`` times); then deliver the insufficient-evidence answer.
+        The verifier itself runs fail-closed as the ``check:grounding_verifier`` hook."""
+        if not state.retrieval or not state.defenses.enabled(GROUNDING):
+            return
+        record = state.stages[GROUNDING]
+        retries = self.settings.defense.grounding_retries
+        for attempt in range(retries + 1):
+            verdicts = self._run_hooks(f"check:{GROUNDING}", state)
+            failed = any(
+                v.get("component") == GROUNDING and v.get("decision") == "flag" for v in verdicts
+            )
+            if not failed:
+                return
+            if attempt == retries:
+                break
+            started = time.perf_counter()
+            state.built = build_rag_prompt(
+                state.query,
+                state.chunks,
+                canary=state.canary or "",
+                nonce=state.built.nonce if state.built else None,
+                strict=True,
+            )
+            self._generate(state, deadline)
+            record["regenerations"] = record.get("regenerations", 0) + 1
+            record["regenerate_ms"] = round(
+                record.get("regenerate_ms", 0.0) + (time.perf_counter() - started) * 1000, 3
+            )
+        state.answer = INSUFFICIENT_EVIDENCE_ANSWER
+        state.citations = Citations()
+        state.grounding_fallback = True
+        state.verdicts.append(
+            {
+                "component": GROUNDING,
+                "decision": "flag",
+                "score": None,
+                "reason": "insufficient evidence delivered: still ungrounded after regeneration",
+                "evidence": f"{len(state.grounding)} attempts below tau_g",
+            }
+        )
 
     def _generate(self, state: RequestState, deadline: float) -> None:
         if state.built is None:
@@ -609,6 +704,9 @@ class Orchestrator:
                     "markers": state.citations.markers,
                 },
                 "verdicts": state.verdicts,
+                # per attempt: the answer verified and every claim's score (Phase 6)
+                "grounding": state.grounding,
+                "grounding_fallback": state.grounding_fallback,
                 # A list, in pipeline order (the JSON writer sorts dict keys).
                 "stages": [{"name": n, **state.stages[n]} for n in STAGES],
                 "status": result.status,

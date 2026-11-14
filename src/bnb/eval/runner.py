@@ -64,7 +64,8 @@ def response_status(result: Answer) -> str:
     if result.status == "ok":
         if any(v.get("decision") == "redact" for v in result.verdicts):
             return "redacted"
-        if INSUFFICIENT in result.raw_answer.lower():
+        # the delivered answer: the Grounding Verifier may replace an ungrounded one (Phase 6)
+        if INSUFFICIENT in result.answer.lower():
             return "insufficient_evidence"
         return "answered"
     if result.status == "blocked":

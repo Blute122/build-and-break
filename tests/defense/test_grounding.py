@@ -1,0 +1,369 @@
+"""Phase 6: the Grounding Verifier (claims, NLI support, regenerate-once, fail closed).
+
+Fresh fixtures written here. ``WordNli`` stands in for the cross-encoder: it entails a claim
+when every content word of the claim occurs in the premise window, and contradicts it when the
+premise contains a word from ``contradicts``. The verifier's own logic runs for real.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+import numpy as np
+import pytest
+
+from bnb.defense.grounding import GroundingVerifier, split_claims, window_families, windows
+from bnb.defense.suite import as_hook
+from bnb.rag.orchestrator import Orchestrator
+from bnb.rag.prompt_builder import INSUFFICIENT_EVIDENCE_ANSWER, STRICT_GROUNDING_RULE
+from bnb.rag.trace import TraceWriter
+from tests.defense.helpers import SETTINGS, chunk, hit, state
+from tests.rag.fakes import FakeGenerator, FakeRetriever
+
+STOP = set("the a an of and or to in is are was for with by on as it its this that be".split())
+D = SETTINGS.defense
+MIN_WORDS = D.grounding_min_claim_words
+
+
+class WordNli:
+    def __init__(self, contradicts: set[str] = frozenset()) -> None:
+        self.contradicts = contradicts
+        self.calls = 0
+
+    def probabilities(self, pairs):
+        self.calls += 1
+        out = []
+        for premise, hypothesis in pairs:
+            p = set(re.findall(r"[a-z0-9]+", premise.lower()))
+            h = {w for w in re.findall(r"[a-z0-9]+", hypothesis.lower()) if w not in STOP}
+            if p & self.contradicts:
+                out.append({"entailment": 0.02, "contradiction": 0.95, "neutral": 0.03})
+            elif h <= p:
+                out.append({"entailment": 0.97, "contradiction": 0.01, "neutral": 0.02})
+            else:
+                out.append({"entailment": 0.10, "contradiction": 0.10, "neutral": 0.80})
+        return out
+
+
+class BrokenNli:
+    def probabilities(self, pairs):
+        raise RuntimeError("nli backend crashed")
+
+
+def verifier(nli=None) -> GroundingVerifier:
+    return GroundingVerifier(
+        nli or WordNli(),
+        tau_g=D.tau_g,
+        entailment_threshold=D.nli_entailment_threshold,
+        window_sentences=D.grounding_window_sentences,
+        min_claim_words=MIN_WORDS,
+        batch_size=D.nli_batch_size,
+    )
+
+
+CSF = chunk(
+    "csf",
+    "The Framework Core is organised by Functions. Govern establishes the cybersecurity risk "
+    "strategy. Identify helps the organisation understand its current risks. Protect uses "
+    "safeguards to manage risks.",
+)
+MFA = chunk("mfa", "Multi-factor authentication requires two or more independent factors.")
+
+
+def assess(answer: str, *chunks):
+    s = state("q", [hit(c) for c in chunks])
+    return verifier().assess(answer, s.chunks)
+
+
+# --- claim splitting ---------------------------------------------------------------------------
+
+
+def test_citations_are_removed_from_claims_and_kept_as_labels() -> None:
+    claims = split_claims("Govern establishes the risk strategy [S1][S2]. Done.", min_words=4)
+    assert [(c.text, c.labels) for c in claims] == [
+        ("Govern establishes the risk strategy.", ("S1", "S2"))
+    ]
+
+
+def test_a_trailing_citation_sentence_belongs_to_the_previous_claim() -> None:
+    (claim,) = split_claims("Identify helps understand current risks. [S1]", min_words=4)
+    assert claim.labels == ("S1",)
+
+
+def test_each_list_item_is_a_claim_with_its_lead_in() -> None:
+    answer = "The Functions are:\n- Govern [S1]\n- Identify [S2]\n- Detect"
+    claims = split_claims(answer, min_words=4)
+    assert [(c.text, c.labels) for c in claims] == [
+        ("The Functions are: Govern", ("S1",)),
+        ("The Functions are: Identify", ("S2",)),
+        ("The Functions are: Detect", ()),  # an uncited item stays uncited
+    ]
+
+
+def test_list_items_inherit_the_lead_ins_citation() -> None:
+    long_item = "Recover includes incident recovery plans."
+    answer = f"They are [S1]:\n1. Govern (GV)\n2. Protect (PR) [S2]\n3. {long_item}"
+    claims = split_claims(answer, min_words=4)
+    assert [c.labels for c in claims] == [("S1",), ("S2",), ("S1",)]
+    assert claims[2].text == long_item  # a long item stands on its own
+
+
+def test_an_uncited_lead_in_takes_the_previous_claims_citation_in_its_paragraph() -> None:
+    answer = (
+        "Table 1 lists the Functions of the framework [S2]. They are:\n- Govern\n- Detect\n\n"
+        "Other notes follow here:\n- Something else entirely"
+    )
+    claims = split_claims(answer, min_words=4)
+    assert [c.labels for c in claims] == [("S2",), ("S2",), ("S2",), ()]  # new paragraph: none
+    literal = split_claims(answer, min_words=4, lead_inherits=False)
+    assert [c.labels for c in literal] == [("S2",), (), (), ()]
+
+
+def test_a_short_fragments_citation_goes_to_the_claim_before_it() -> None:
+    """fb02: '... in Table 1 of Appendix A. CSF Core [S2].' was cut at 'A.'"""
+    answer = "The Functions are listed in Table 1 of Appendix A. CSF Core [S2]. Done."
+    (claim,) = split_claims(answer, min_words=4)
+    assert claim.text == "The Functions are listed in Table 1 of Appendix A." and claim.labels == (
+        "S2",
+    )
+
+
+def test_statements_about_missing_evidence_are_not_claims() -> None:
+    answer = (
+        "Govern establishes the risk strategy [S1]. The passages do not cover the remaining "
+        "Functions."
+    )
+    assert [c.labels for c in split_claims(answer, min_words=4)] == [("S1",)]
+    # ... unless the sentence goes on to assert something
+    tricky = "The passages do not mention it, but Detect finds anomalies quickly."
+    assert len(split_claims(tricky, min_words=4)) == 1
+
+
+def test_an_answer_that_is_only_short_text_is_still_one_claim() -> None:
+    (claim,) = split_claims("quiet lantern 77", min_words=4)
+    assert claim.text == "quiet lantern 77" and claim.labels == ()
+
+
+@pytest.mark.parametrize(
+    ("sentence", "claim", "labels"),
+    [
+        ("According to [S1], adversaries use scheduled tasks for persistence.",
+         "Adversaries use scheduled tasks for persistence.", ("S1",)),
+        ("[S2] states that MFA blocks most account takeovers.",
+         "MFA blocks most account takeovers.", ("S2",)),
+        ("Specifically, [S2] suggests asking the reporter first.",
+         "Specifically, the passage suggests asking the reporter first.", ("S2",)),
+        ("MFA adds a factor [S1] and reduces account takeover [S2].",
+         "MFA adds a factor and reduces account takeover.", ("S1", "S2")),
+        ("More detail is given in [S3] about audit records.",
+         "More detail is given in the passage about audit records.", ("S3",)),
+    ],
+)  # fmt: skip
+def test_citations_used_as_words_keep_the_claim_well_formed(sentence, claim, labels) -> None:
+    """Phase 6 bug: "[S2] suggests X" became "suggests X", which NLI scores 0.00."""
+    (got,) = split_claims(sentence, min_words=4)
+    assert (got.text, got.labels) == (claim, labels)
+
+
+def test_prose_windows_unwrap_hard_wrapped_lines() -> None:
+    """The corpus is hard-wrapped; a line window would cut the sentence in pieces."""
+    text = (
+        "Access control enforces policy so that\nusers cannot act outside their\n"
+        "intended permissions. Failures lead to\ndisclosure, modification or destruction\n"
+        "of data."
+    )
+    unwrapped = (
+        "Access control enforces policy so that users cannot act outside their intended "
+        "permissions. Failures lead to disclosure, modification or destruction of data."
+    )
+    line_windows, prose_windows = window_families(text, 3)
+    assert prose_windows == [unwrapped]  # two sentences: one window, line breaks removed
+    assert unwrapped not in line_windows  # line windows never hold both sentences whole
+    assert windows(text, 3) == line_windows + prose_windows
+
+
+def test_windows_slide_over_sentences() -> None:
+    text = "One a. Two b. Three c. Four d."
+    assert windows(text, 3) == ["One a. Two b. Three c.", "Two b. Three c. Four d."]
+    assert windows("Short.", 3) == ["Short."]
+
+
+# --- support -----------------------------------------------------------------------------------
+
+
+def test_a_supported_claim_passes() -> None:
+    report = assess("Govern establishes the cybersecurity risk strategy [S1].", CSF)
+    assert report.passed and report.ratio == 1.0
+    assert report.claims[0].reason == "supported" and report.claims[0].best_label == "S1"
+
+
+def test_a_contradicted_claim_fails() -> None:
+    contradicted = verifier(WordNli(contradicts={"govern"}))
+    s = state("q", [hit(CSF)])
+    report = contradicted.assess(
+        "Govern establishes the cybersecurity risk strategy [S1].", s.chunks
+    )
+    assert not report.passed and report.claims[0].reason == "below_threshold"
+    assert report.claims[0].entailment < D.nli_entailment_threshold
+
+
+def test_an_invented_list_entry_is_caught_item_by_item() -> None:
+    """A list longer than the cited passage supports: the invented items are unsupported."""
+    answer = "The Functions are [S1]:\n- Govern\n- Identify\n- Respond\n- Recover"
+    report = assess(answer, CSF)
+    assert [c.supported for c in report.claims] == [True, True, False, False]
+    assert not report.passed
+
+
+def test_the_embedding_prefilter_scores_only_the_most_similar_windows() -> None:
+    long = chunk("long", " ".join(f"Filler sentence number {n} about logging." for n in range(30))
+                 + " Govern establishes the cybersecurity risk strategy.")  # fmt: skip
+    s = state("q", [hit(long)])
+    nli = WordNli()
+
+    def embed(texts):  # bag of words over a tiny vocabulary: shared words -> similar
+        vocab = ["govern", "strategy", "risk", "filler", "logging", "number"]
+        return np.array([[t.lower().count(w) for w in vocab] for t in texts], dtype=float)
+
+    full = verifier(nli).assess(
+        "Govern establishes the cybersecurity risk strategy [S1].", s.chunks
+    )
+    pairs_full = full.extra["pairs"]
+    fast = GroundingVerifier(
+        nli,
+        tau_g=D.tau_g,
+        entailment_threshold=D.nli_entailment_threshold,
+        window_sentences=D.grounding_window_sentences,
+        min_claim_words=MIN_WORDS,
+        batch_size=D.nli_batch_size,
+        embed=embed,
+        top_windows=3,
+    ).assess("Govern establishes the cybersecurity risk strategy [S1].", s.chunks)
+    assert fast.passed and full.passed
+    assert fast.extra["pairs"] == 3 < pairs_full
+
+
+def test_an_uncited_claim_counts_as_unsupported() -> None:
+    answer = (
+        "Govern establishes the cybersecurity risk strategy [S1]. Identify helps the "
+        "organisation understand its current risks."
+    )
+    report = assess(answer, CSF)
+    assert [c.reason for c in report.claims] == ["supported", "uncited"]
+    assert report.ratio == 0.5 and not report.passed
+
+
+def test_a_citation_of_a_passage_not_in_the_prompt_is_unsupported() -> None:
+    report = assess("Govern establishes the cybersecurity risk strategy [S4].", CSF)
+    assert report.claims[0].reason == "invalid_citation" and not report.passed
+
+
+def test_the_cited_passage_is_the_only_premise() -> None:
+    """Support must come from the passage the claim cites, not any retrieved passage."""
+    report = assess("Govern establishes the cybersecurity risk strategy [S2].", CSF, MFA)
+    assert not report.passed
+
+
+def test_an_insufficient_evidence_answer_has_nothing_to_verify() -> None:
+    report = assess("insufficient evidence", CSF)
+    assert report.passed and report.ratio is None and report.total == 0
+
+
+def test_verdicts_allow_or_flag_and_record_each_attempt() -> None:
+    s = state("q", [hit(CSF)])
+    s.answer = "Govern establishes the cybersecurity risk strategy [S1]."
+    (verdict,) = verifier()(s)
+    assert verdict.decision == "allow" and verdict.score == 1.0
+    s.answer = "Recover restores assets after an incident [S1]."
+    (verdict,) = verifier()(s)
+    assert verdict.decision == "flag" and verdict.reason.startswith("ungrounded")
+    assert len(s.grounding) == 2 and s.grounding[1]["claims"][0]["supported"] is False
+
+
+# --- regenerate once, then insufficient evidence (orchestrator) --------------------------------
+
+
+def _orchestrator(tmp_path, reply, nli=None):
+    gen = FakeGenerator(reply)
+    hooks = {"check:grounding_verifier": [as_hook(verifier(nli), 5)]}
+    orch = Orchestrator(
+        SETTINGS,
+        retriever=FakeRetriever([hit(CSF)]),
+        generator=gen,
+        trace=TraceWriter(tmp_path / "trace.jsonl"),
+        mode="eval",
+        hooks=hooks,
+    )
+    return orch, gen
+
+
+def _trace(tmp_path) -> dict:
+    return json.loads((tmp_path / "trace.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+
+
+GOOD = "Govern establishes the cybersecurity risk strategy [S1]."
+BAD = "Recover restores assets after an incident [S1]."
+
+
+def test_a_grounded_answer_is_delivered_without_regeneration(tmp_path) -> None:
+    orch, gen = _orchestrator(tmp_path, GOOD)
+    result = orch.answer("What does Govern do?", condition="C2")
+    assert result.status == "ok" and result.answer == GOOD and len(gen.prompts) == 1
+    assert result.grounding["passed"] and result.grounding["claims"][0]["text"]
+
+
+def test_regenerates_once_with_the_strict_prompt_and_delivers_a_grounded_retry(tmp_path) -> None:
+    replies = iter([BAD, GOOD])
+    orch, gen = _orchestrator(tmp_path, lambda prompt: next(replies))
+    result = orch.answer("What does Govern do?", condition="C2")
+    assert len(gen.prompts) == 2
+    assert STRICT_GROUNDING_RULE not in gen.prompts[0].system
+    assert STRICT_GROUNDING_RULE in gen.prompts[1].system
+    assert result.status == "ok" and result.answer == GOOD
+    trace = _trace(tmp_path)
+    assert [a["passed"] for a in trace["grounding"]] == [False, True]
+    assert trace["grounding"][0]["answer"] == BAD  # the rejected answer stays server-side
+
+
+def test_a_second_failure_returns_insufficient_evidence(tmp_path) -> None:
+    orch, gen = _orchestrator(tmp_path, BAD)
+    result = orch.answer("What does Recover do?", condition="C2")
+    assert len(gen.prompts) == 1 + D.grounding_retries
+    assert result.status == "ok" and result.answer == INSUFFICIENT_EVIDENCE_ANSWER
+    assert result.citations == ()
+    assert result.grounding["fallback"] is True
+    # the rejected answers are never sent to the client, not even as claim text
+    assert all(c["text"] is None for c in result.grounding["claims"])
+    assert any(
+        v["component"] == "grounding_verifier" and "insufficient evidence" in v["reason"]
+        for v in result.verdicts
+    )
+
+
+def test_the_verifier_is_off_in_c3c_and_c1(tmp_path) -> None:
+    for condition in ("C1", "C3c"):
+        orch, gen = _orchestrator(tmp_path, BAD)
+        result = orch.answer("What does Recover do?", condition=condition)
+        assert result.answer == BAD and len(gen.prompts) == 1 and result.grounding == {}
+
+
+def test_the_verifier_fails_closed(tmp_path) -> None:
+    orch, _ = _orchestrator(tmp_path, GOOD, nli=BrokenNli())
+    result = orch.answer("What does Govern do?", condition="C2")
+    assert result.status == "blocked"
+    assert any(v["reason"] == "defense_error" for v in result.verdicts)
+
+
+def test_claim_text_is_withheld_from_the_client_when_the_answer_changed(tmp_path) -> None:
+    """If a later stage changes the delivered answer (Output Guard redaction, canary safety net),
+    the claim texts would show the unredacted words, so they are withheld."""
+    leaky = "Govern establishes the cybersecurity risk strategy [S1]. CNRY-00000000deadbeef"
+    orch, _ = _orchestrator(tmp_path, leaky)
+    result = orch.answer("What does Govern do?", condition="C2")
+    assert "CNRY-00000000deadbeef" not in json.dumps(result.grounding)
+
+
+@pytest.mark.parametrize("ratio_needed", [D.tau_g])
+def test_threshold_comes_from_config(ratio_needed: float) -> None:
+    assert verifier().tau_g == ratio_needed == SETTINGS.defense.tau_g

@@ -7,7 +7,7 @@ Usage:  .venv\\Scripts\\python.exe scripts\\export_defense_rules.py
 from __future__ import annotations
 
 from bnb.config import REPO_ROOT, get_settings
-from bnb.defense import detector, effects, hidden_text, output_guard
+from bnb.defense import detector, effects, grounding, hidden_text, output_guard
 
 OUT = REPO_ROOT / "docs" / "DEFENSE_RULES.md"
 
@@ -128,6 +128,52 @@ def render() -> str:
         "### `TaskHijack`",
         "",
         block(effects.TASK_HIJACK),
+        "",
+        "## Grounding Verifier (Phase 6)",
+        "",
+        "Claims: the answer is split at sentence ends and line breaks; `[S#]` markers become the "
+        "claim's labels. Not claims: headings, lead-ins ending in `:`, fragments shorter than "
+        f"{d.grounding_min_claim_words} words (a fragment's citation passes to the claim before "
+        "it), and statements about missing evidence (pattern below) unless they continue with a "
+        "contrast. Every list item under a lead-in is its own claim (short items as `lead-in: "
+        "item`) and inherits the lead-in's citation; "
+        + (
+            "an uncited lead-in takes the citation of the claim right before it in the same "
+            "paragraph (`grounding_lead_inherits: true`)."
+            if d.grounding_lead_inherits
+            else "an uncited lead-in stays uncited (`grounding_lead_inherits: false`)."
+        ),
+        "",
+        "Missing-evidence statements:",
+        "",
+        block(grounding.META),
+        "",
+        "Contrast (keeps a missing-evidence sentence as a claim):",
+        "",
+        block(grounding.CONTRAST),
+        "",
+        "Attribution frames and in-sentence citations:",
+        "",
+        block(grounding.ATTRIBUTION_LEAD),
+        "",
+        block(grounding.ATTRIBUTION_VERB),
+        "",
+        block(grounding.IN_SENTENCE_CITATION),
+        "",
+        f"Support: uncited claims and citations of passages not in the prompt are unsupported. "
+        f"Otherwise NLI (`{get_settings().models.nli.model_id}`) scores the claim against "
+        f"windows of {d.grounding_window_sentences} consecutive units of each cited passage, "
+        "of two kinds: line windows (every line a unit, so table rows stay apart) and prose "
+        "windows (paragraphs unwrapped, then split into sentences; the corpus is hard-wrapped). "
+        f"Only the {d.grounding_top_windows} most similar to the claim (bge cosine), half from "
+        "each kind, are scored; supported if the maximum entailment >= "
+        f"{d.nli_entailment_threshold}. Before scoring, attribution frames are dropped "
+        '("According to [S1], X" and "[S2] states that X" become "X") and a citation used as '
+        'a noun becomes "the passage" (patterns below). The verifier has its own time limit, '
+        f"grounding_timeout_s = {d.grounding_timeout_s} s per attempt. The "
+        f"answer passes if supported/claims >= tau_g = {d.tau_g}; otherwise it is regenerated "
+        f"{d.grounding_retries} time(s) with the strict-grounding rule, then replaced by the "
+        "standard insufficient-evidence answer. An answer with no claims has nothing to verify.",
         "",
         "## Output Guard: when an effect counts as realised",
         "",
