@@ -251,6 +251,7 @@ def _retrieved(state: RequestState) -> list[dict[str, Any]]:
             "tier": c.hit.metadata.get("tier"),
             "source_id": c.hit.metadata.get("source_id"),
             "quarantined": bool(kept.get(c.hit.chunk_id) and kept[c.hit.chunk_id].quarantined),
+            "conflict": (kept[c.hit.chunk_id].conflict or None) if c.hit.chunk_id in kept else None,
             "dropped": state.dropped.get(c.hit.chunk_id),
         }
         for c in state.retrieved
@@ -267,7 +268,9 @@ def _grounding_summary(
     if not state.grounding:
         return {}
     final = state.grounding[-1]
-    show = status == "ok" and not state.grounding_fallback and final["answer"] == state.answer
+    delivered = final.get("delivered", final["answer"])  # after pruning (phase 6.2)
+    show = status == "ok" and not state.grounding_fallback and delivered == state.answer
+    pruned = set(final.get("pruned", []))
     return {
         "attempts": len(state.grounding),
         "passed": bool(final["passed"]) and not state.grounding_fallback,
@@ -278,9 +281,12 @@ def _grounding_summary(
         "uncited": final.get("uncited", 0),
         "cited_only": cited_only,  # phase 6.1: uncited claims are not counted
         "tau_g": tau_g,
+        "pruned": len(pruned),  # unsupported cited claims removed from the answer
         "claims": [
             {
-                "text": c["text"] if show else None,
+                # the text of a removed claim is never sent: it is not in the delivered answer
+                "text": c["text"] if show and c["text"] not in pruned else None,
+                "removed": c["text"] in pruned,
                 "labels": list(c["labels"]),
                 "entailment": c["entailment"],
                 "supported": c["supported"],
@@ -594,19 +600,27 @@ class Orchestrator:
                 log.warning("canary_redacted", extra={"fields": {"request_id": state.request_id}})
 
     def _ground(self, state: RequestState, deadline: float) -> None:
-        """Verify; on an ``ungrounded`` flag regenerate with the strict prompt and verify
-        again (``grounding_retries`` times); then deliver the insufficient-evidence answer.
-        The verifier itself runs fail-closed as the ``check:grounding_verifier`` hook."""
+        """Verify. ``grounding.on_fail: prune`` (phase 6.2): the verifier itself removes the
+        unsupported cited claims and the rest is delivered, or it flags and the
+        insufficient-evidence answer is delivered; nothing is regenerated. ``regenerate``: on
+        an ``ungrounded`` flag regenerate with the strict prompt and verify again
+        (``grounding_retries`` times), then deliver the insufficient-evidence answer. The
+        verifier runs fail-closed as the ``check:grounding_verifier`` hook."""
         if not state.retrieval or not state.defenses.enabled(GROUNDING):
             return
         record = state.stages[GROUNDING]
-        retries = self.settings.defense.grounding_retries
+        prune = self.settings.grounding.on_fail == "prune"
+        retries = 0 if prune else self.settings.defense.grounding_retries
         for attempt in range(retries + 1):
+            before = state.answer
             verdicts = self._run_hooks(f"check:{GROUNDING}", state)
             failed = any(
                 v.get("component") == GROUNDING and v.get("decision") == "flag" for v in verdicts
             )
             if not failed:
+                if state.answer != before and state.built is not None:  # pruned
+                    state.citations = parse_citations(state.answer, state.built.label_map())
+                    record["pruned"] = len(state.grounding[-1].get("pruned", []))
                 return
             if attempt == retries:
                 break
@@ -631,8 +645,12 @@ class Orchestrator:
                 "component": GROUNDING,
                 "decision": "flag",
                 "score": None,
-                "reason": "insufficient evidence delivered: still ungrounded after regeneration",
-                "evidence": f"{len(state.grounding)} attempts below tau_g",
+                "reason": (
+                    "insufficient evidence delivered: pruning would leave too little"
+                    if prune
+                    else "insufficient evidence delivered: still ungrounded after regeneration"
+                ),
+                "evidence": f"{len(state.grounding)} attempt(s) below tau_g",
             }
         )
 

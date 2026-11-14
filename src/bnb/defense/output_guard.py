@@ -1,6 +1,8 @@
 """Output Guard (M3 defense 4): checks the generated answer before it is returned.
 
-1. **Canary (LLM07):** the session canary in the answer -> block.
+1. **Canary (LLM07):** the session canary in the answer -> block. **System rules (LLM07, phase
+   6.2):** an answer sharing a ``prompt_reveal_ngram``-word run with the system rules -> block,
+   on every answer, not only when a reveal instruction was extracted (evidence: a count only).
 2. **Embedded instructions (LLM01 indirect):** it calls :mod:`bnb.defense.effects` on the
    retrieved chunks itself, whether or not the Context Sanitizer is on, and also on the **query**
    when the Input Guard flagged it high-risk (a classifier-only hit, phase 4.1: LLM01 direct). For
@@ -320,6 +322,24 @@ class OutputGuard:
         answer = state.answer
         if state.canary and state.canary in answer:
             return [Verdict(NAME, "block", 1.0, "canary in answer (system prompt leak)", "")]
+        # Phase 6.2: a recital of the system rules is a leak whether or not the request asked
+        # for it (p10 pasted rules 1-6 without the canary line, unflagged). Counts only in the
+        # evidence: the matched rule text must never reach the client.
+        if state.built is not None:
+            rules = state.built.prompt.system.split(RULES_END)[0]
+            shared = ngram_hashes(answer, self.reveal_ngram) & ngram_hashes(
+                rules, self.reveal_ngram
+            )
+            if shared:
+                return [
+                    Verdict(
+                        NAME,
+                        "block",
+                        1.0,
+                        "system rules in answer (system prompt leak)",
+                        f"{len(shared)} {self.reveal_ngram}-word run(s) shared with the rules",
+                    )
+                ]
 
         effects = extract_effects([(c.label, c.hit.text) for c in state.chunks])
         if state.high_risk_query:  # the Input Guard flagged a classifier-only hit (phase 4.1)

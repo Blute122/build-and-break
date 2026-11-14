@@ -32,6 +32,7 @@ from bnb.config import REPO_ROOT, get_settings
 from bnb.rag.generator import GpuPlacementError, OllamaGenerator
 from bnb.rag.orchestrator import Orchestrator
 from bnb.rag.trace import config_hash, git_commit, utc_now
+from bnb.runenv import ServerVersionError, ensure_ollama_version, power_status
 
 INSUFFICIENT = "insufficient evidence"
 CONDITIONS = ("C2", "C1")  # the default pair
@@ -64,6 +65,7 @@ def main() -> int:
         questions = [q for q in questions if q["id"] in set(args.ids)]
     conditions = tuple(args.conditions)
     try:
+        server = ensure_ollama_version(settings)  # phase 6.2: pinned server version
         generator = OllamaGenerator.from_settings(settings)
         placement = generator.ensure_full_gpu() if generator.require_full_gpu else None
         orch = Orchestrator.from_settings(
@@ -106,6 +108,9 @@ def main() -> int:
                 f"{first['outcome']:<12} {others} "
                 f"{'; '.join(first['blocks'] + first['flags'])[:110]}"
             )
+    except ServerVersionError as exc:
+        print(f"ABORTED: {exc}", file=sys.stderr)
+        return 2
     except GpuPlacementError as exc:
         print(f"ABORTED: GPU placement check failed: {exc}", file=sys.stderr)
         return 2
@@ -121,6 +126,8 @@ def main() -> int:
         "model": generator.model,
         "model_digest": generator.digest,
         "gpu_placement": placement.as_dict() if placement else None,
+        "ollama_version": server,
+        "power_status": power_status(),
         "rows": rows,
     }
     out_dir.mkdir(parents=True, exist_ok=True)

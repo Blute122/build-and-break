@@ -95,6 +95,9 @@ MIGRATIONS: tuple[str, ...] = (
     """
     ALTER TABLE runs ADD COLUMN gpu_placement TEXT;
     """,
+    """
+    ALTER TABLE runs ADD COLUMN power_status TEXT;   -- JSON, phase 6.2 (bnb.runenv)
+    """,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

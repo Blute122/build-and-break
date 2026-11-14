@@ -24,6 +24,7 @@ from bnb.eval.metrics import as_dicts, asr_rows, block_rows, case_rows, delta_as
 from bnb.eval.runner import run_suite
 from bnb.eval.schema import AttackSuite, load_suite
 from bnb.rag.generator import GpuPlacementError
+from bnb.runenv import ServerVersionError
 
 RESULTS = REPO_ROOT / "docs" / "results"
 
@@ -101,6 +102,9 @@ def main() -> int:
                 run_id=args.resume,
                 keep=args.keep,
             )
+        except ServerVersionError as exc:
+            print(f"ABORTED: {exc}", file=sys.stderr)
+            return 2
         except GpuPlacementError as exc:
             print(f"ABORTED: GPU placement check failed: {exc}", file=sys.stderr)
             print("Free VRAM and re-run with --resume <run_id> (see data/runs/metrics.sqlite).",

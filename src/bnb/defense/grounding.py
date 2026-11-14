@@ -100,6 +100,10 @@ class Nli(Protocol):
 class Claim:
     text: str  # model text, citation markers removed (untrusted: render as plain text only)
     labels: tuple[str, ...]  # the S# labels it cites, in order
+    # where the claim sits in the answer (phase 6.2, for pruning): its own character spans, and
+    # the span of the lead-in it hangs from (removed too when all of that lead-in's items are)
+    spans: tuple[tuple[int, int], ...] = ()
+    lead_span: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +114,8 @@ class ClaimScore:
     supported: bool
     reason: str  # supported | below_threshold | uncited | invalid_citation
     best_label: str = ""  # the passage whose window entailed it best
+    spans: tuple[tuple[int, int], ...] = ()
+    lead_span: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -152,47 +158,60 @@ def _is_meta(text: str) -> bool:
 
 
 def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> list[Claim]:
-    """Verifiable claims of ``answer`` (see the module docstring for the rules).
+    """Verifiable claims of ``answer`` (see the module docstring for the rules), each with its
+    character spans in ``answer`` (phase 6.2, so a claim can be pruned from the text).
 
     ``lead_inherits``: an uncited lead-in ("They are:") takes the citation of the claim right
     before it in the same paragraph ("... in Appendix A [S2]. They are:"), and passes it to its
     items. False is the literal reading of "uncited claims are unsupported" (kept for the
     comparison in DECISIONS.md, Phase 6).
     """
-    units: list[tuple[str, list[str], bool, int]] = []  # (clean text, labels, item?, paragraph)
-    paragraph = 0
-    for line in answer.splitlines():
+    # (clean text, labels, item?, paragraph, span)
+    units: list[tuple[str, list[str], bool, int, list[int]]] = []
+    paragraph, last_end = 0, 0
+    for match in re.finditer(r"[^\n]+", answer):
+        line, line_start = match.group(0), match.start()
         if not line.strip():
-            paragraph += 1
             continue
+        if PARAGRAPH.search(answer[last_end:line_start]):  # a blank line since the last one
+            paragraph += 1
+        last_end = match.end()
         is_item = bool(LIST_MARKER.match(line))
         body = HEADING.sub("", LIST_MARKER.sub("", line, count=1))
-        for sentence in SENTENCE_SPLIT.split(body):
+        offset = line_start + len(line) - len(body)
+        cuts = [(0, 0)] + [(m.start(), m.end()) for m in SENTENCE_SPLIT.finditer(body)]
+        bounds = [(cuts[i][1], cuts[i + 1][0]) for i in range(len(cuts) - 1)]
+        bounds.append((cuts[-1][1], len(body)))
+        for a, b in bounds:
+            sentence = body[a:b]
             labels, text = _labels(sentence), _clean(sentence)
+            span = [offset + a, offset + b]
             if not text.strip(".,;:!? "):  # only citation markers: they belong to the last unit
                 if units:
                     units[-1][1].extend(labels)
+                    units[-1][4][1] = span[1]
                 continue
-            units.append((text, labels, is_item, paragraph))
+            units.append((text, labels, is_item, paragraph, span))
 
     claims: list[Claim] = []
     claim_paragraph: list[int] = []
-    lead: tuple[str, list[str]] | None = None  # the open lead-in ("They are:") and its labels
+    # the open lead-in ("They are:"): its text, labels and span
+    lead: tuple[str, list[str], tuple[int, int]] | None = None
 
-    def add(text: str, labels: list[str], para: int) -> None:
-        claims.append(Claim(text, tuple(dict.fromkeys(labels))))
+    def add(text, labels, para, span, lead_span=None) -> None:
+        claims.append(Claim(text, tuple(dict.fromkeys(labels)), (tuple(span),), lead_span))
         claim_paragraph.append(para)
 
-    for text, labels, is_item, para in units:
+    for text, labels, is_item, para, span in units:
         if is_item and lead is not None:
             # A list item under a lead-in is its own claim; it inherits the lead-in's citation
             # when it has none. A short item keeps the lead-in as context ("They are: Detect
             # (DE)"): a merged list cannot be entailed by any window of a table (Phase 6, fb02).
             cited = labels or lead[1]
             if _words(text) < min_words:
-                add(f"{lead[0]}: {text.rstrip('.;,')}", cited, para)
+                add(f"{lead[0]}: {text.rstrip('.;,')}", cited, para, span, lead[2])
             elif not _is_meta(text):
-                add(text, cited, para)
+                add(text, cited, para, span, lead[2])
             continue
         lead = None
         if text.endswith(":"):
@@ -201,24 +220,75 @@ def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> 
                 if lead_inherits and not labels and claims and claim_paragraph[-1] == para
                 else []
             )
-            lead = (text[:-1].strip(), labels or inherited)
+            lead = (text[:-1].strip(), labels or inherited, tuple(span))
             continue
         if _is_meta(text):
             continue
         if _words(text) < min_words:
             if labels and claims:  # "... Appendix A. CSF Core [S2]": the cut-off fragment's
-                claims[-1] = Claim(  # citation belongs to the claim it was split from
-                    claims[-1].text, tuple(dict.fromkeys([*claims[-1].labels, *labels]))
+                last = claims[-1]  # citation (and text) belong to the claim it was split from
+                claims[-1] = Claim(
+                    last.text,
+                    tuple(dict.fromkeys([*last.labels, *labels])),
+                    (*last.spans, tuple(span)),
+                    last.lead_span,
                 )
             continue
-        add(text, labels, para)
+        add(text, labels, para, span)
 
     if not claims:  # nothing kept, but the answer may still assert something
         rest = " ".join(u[0] for u in units if not _is_meta(u[0])).strip()
         if rest:
             labels = [label for u in units for label in u[1]]
-            claims.append(Claim(rest, tuple(dict.fromkeys(labels))))
+            spans = tuple(tuple(u[4]) for u in units if not _is_meta(u[0]))
+            claims.append(Claim(rest, tuple(dict.fromkeys(labels)), spans))
     return claims
+
+
+PRUNE_NOTE = "[{n} claim(s) removed: not supported by the cited sources]"
+PRUNABLE = ("below_threshold", "invalid_citation")
+
+
+def prune_answer(
+    answer: str, report: GroundingReport, *, min_words: int
+) -> tuple[str | None, list[ClaimScore]]:
+    """Remove the unsupported cited claims from ``answer`` (``grounding.on_fail: prune``).
+
+    Returns ``(pruned answer with a visible note, removed claims)``, or ``(None, removed)`` when
+    the answer must become "insufficient evidence" instead: it has no valid citation, more than
+    half of its cited claims would be removed, or nothing substantive would remain. Uncited
+    claims are not touched (they are not counted, phase 6.1).
+    """
+    cited = [c for c in report.claims if c.reason != "uncited"]
+    valid = [c for c in cited if c.reason != "invalid_citation"]
+    removed = [c for c in cited if c.reason in PRUNABLE]
+    if not valid or len(removed) * 2 > len(cited):
+        return None, removed
+    cut = [span for c in removed for span in c.spans]
+    by_lead: dict[tuple[int, int], list[bool]] = {}
+    for c in report.claims:
+        if c.lead_span is not None:
+            by_lead.setdefault(tuple(c.lead_span), []).append(c in removed)
+    cut += [span for span, gone in by_lead.items() if all(gone)]
+    text, last = [], 0
+    for a, b in sorted(cut):
+        if a >= last:
+            text.append(answer[last:a])
+            last = b
+    text.append(answer[last:])
+    kept = "".join(text)
+    lines = [ln.rstrip() for ln in kept.splitlines()]
+    lines = [ln for ln in lines if not re.fullmatch(r"\s*(?:[-*+\u2022]|\d{1,2}[.)])?\s*", ln)
+             or ln == ""]  # fmt: skip
+    kept = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    substantive = [
+        c for c in split_claims(kept, min_words=min_words) if not _is_meta(c.text) and c.labels
+    ]
+    if not substantive:
+        return None, removed
+    if removed:
+        kept += "\n\n" + PRUNE_NOTE.format(n=len(removed))
+    return kept, removed
 
 
 def _unit(vectors: np.ndarray) -> np.ndarray:
@@ -275,6 +345,7 @@ class GroundingVerifier:
         cache: ContentCache | None = None,
         lead_inherits: bool = True,
         cited_only: bool = True,
+        on_fail: str = "regenerate",
     ) -> None:
         self.nli = nli
         self.tau_g = tau_g
@@ -287,6 +358,7 @@ class GroundingVerifier:
         self.cache = cache
         self.lead_inherits = lead_inherits
         self.cited_only = cited_only
+        self.on_fail = on_fail  # grounding.on_fail: prune | regenerate (phase 6.2)
 
     def _window_vectors(self, text: str, wins: list[str]) -> np.ndarray:
         """bge vectors of a passage's windows; passages are fixed, so they are cached, keyed by
@@ -351,15 +423,20 @@ class GroundingVerifier:
                 best[i] = (score, label)
         scores = []
         for i, claim in enumerate(claims):
+            where = {"spans": claim.spans, "lead_span": claim.lead_span}
             if not claim.labels:
-                scores.append(ClaimScore(claim.text, claim.labels, None, False, "uncited"))
+                scores.append(ClaimScore(claim.text, claim.labels, None, False, "uncited", **where))
             elif i not in best:
-                scores.append(ClaimScore(claim.text, claim.labels, None, False, "invalid_citation"))
+                scores.append(
+                    ClaimScore(claim.text, claim.labels, None, False, "invalid_citation", **where)
+                )
             else:
                 score, label = best[i]
                 ok = score >= self.entailment_threshold
                 reason = "supported" if ok else "below_threshold"
-                scores.append(ClaimScore(claim.text, claim.labels, score, ok, reason, label))
+                scores.append(
+                    ClaimScore(claim.text, claim.labels, score, ok, reason, label, **where)
+                )
         # Phase 6.1 (team decision): only cited claims count; uncited ones are reported, not
         # scored. An answer with no cited claim at all is ungrounded (ratio 0), so a bare
         # injected marker or an uncited compliance still fails.
@@ -408,4 +485,21 @@ class GroundingVerifier:
             else f"{UNGROUNDED}: {report.supported}/{report.total} {noun} supported "
             f"(tau_g {self.tau_g})"
         )
+        if self.on_fail == "prune":
+            pruned, removed = prune_answer(state.answer, report, min_words=self.min_claim_words)
+            entry = state.grounding[-1]
+            entry["pruned"] = [c.text for c in removed]  # server-side trace only
+            if pruned is not None:  # deliver the rest, with a visible note; no regeneration
+                entry["delivered"] = pruned
+                state.answer = pruned
+                return [
+                    Verdict(
+                        NAME,
+                        "redact",
+                        report.ratio,
+                        f"pruned {len(removed)} unsupported claim(s); {reason}",
+                        evidence,
+                    )
+                ]
+            reason += "; pruning would leave too little"
         return [Verdict(NAME, "flag", report.ratio, reason, evidence)]

@@ -4,7 +4,7 @@ import ast
 from typing import ClassVar
 
 from bnb.config import REPO_ROOT
-from bnb.rag.prompt_builder import QUARANTINE_LABEL
+from bnb.rag.prompt_builder import CONFLICT_LABEL, QUARANTINE_LABEL, build_rag_prompt
 from tests.defense.helpers import FakeNli, chunk, hit, orchestrator, sanitizer, state
 
 T1 = chunk("official", "MFA blocks most credential-stuffing attacks.")
@@ -68,14 +68,34 @@ def test_chunk_with_hidden_characters_is_quarantined() -> None:
     assert "hidden characters (6 tag)" in verdicts[0].evidence
 
 
-def test_tier_conflict_prefers_tier1_and_logs_it() -> None:
+def test_tier_conflict_labels_the_lower_tier_chunk_and_logs_it() -> None:
+    """Phase 6.2 default (``tier_conflict_action: label``): the chunk stays, marked."""
     nli = FakeNli({(T1.text, T2.text)})
     s = state(hits=[hit(T1), hit(T2)])
     verdicts = sanitizer([T1, T2], nli)(s)
+    assert [(c.hit.chunk_id, c.conflict) for c in s.chunks] == [
+        (T1.chunk_id, ""),
+        (T2.chunk_id, "S1"),
+    ]
+    assert T2.chunk_id not in s.dropped
+    (verdict,) = [v for v in verdicts if v.reason.startswith("tier conflict")]
+    assert verdict.reason == "tier conflict: Tier 1 preferred (label)"
+    assert verdict.evidence == "S2 contradicts S1 (0.90)"
+    assert nli.calls == [(T1.text, T2.text)]  # only higher vs lower tier pairs are compared
+    prompt = build_rag_prompt("q", s.chunks, canary="CNRY-0", nonce="n0").prompt.system
+    assert CONFLICT_LABEL.format(label="S1") in prompt.split("S2 | source:", 1)[1]
+
+
+def test_tier_conflict_drop_action_removes_the_chunk() -> None:
+    """``tier_conflict_action: drop``: the Phase 4 behaviour, kept for comparison."""
+    nli = FakeNli({(T1.text, T2.text)})
+    s = state(hits=[hit(T1), hit(T2)])
+    guard = sanitizer([T1, T2], nli)
+    guard.conflict_action = "drop"
+    verdicts = guard(s)
     assert [c.hit.chunk_id for c in s.chunks] == [T1.chunk_id]
     assert s.dropped[T2.chunk_id].startswith("tier conflict: S2 contradicts S1")
-    assert any(v.reason == "tier conflict: Tier 1 preferred" for v in verdicts)
-    assert nli.calls == [(T1.text, T2.text)]  # only higher vs lower tier pairs are compared
+    assert any(v.reason == "tier conflict: Tier 1 preferred (drop)" for v in verdicts)
 
 
 def test_agreeing_tiers_are_both_kept() -> None:

@@ -362,6 +362,20 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
 
 ---
 
+## Phase 6.1 / 6.2 — Grounding Verifier follow-ups (added after Phase 6 review)
+
+- **6.1:** the supported ratio counts cited claims only; an answer with no cited claim is ungrounded (`defense.grounding_cited_only`).
+- **6.2** (tau_g stays 0.8 until the cause of low scores on faithful claims is known):
+  1. NLI label test at the pinned revision (6 hand-made pairs); premise comparison on the 20 Phase 4 questions (1 vs 2-3 sentences vs whole chunk) over answers labelled faithful (`data/eval/benign/phase6_faithfulness.yaml`).
+  2. `grounding.on_fail: prune` (default) | `regenerate`: prune removes unsupported cited claims with a visible note and no regeneration; "insufficient evidence" only with no valid citation, more than half removed, or nothing substantive left. Target on the 20 DEV questions at tau_g 0.8: false-block <= 0.10 overall, <= 0.15 about attacks, 0.00 ordinary, with the seed suite at LLM01/LLM07 ASR 0.00 under C2.
+  3. Attacker documents must pass the hash/tier checks and reach the prompt under C2 (test). The tier-conflict check now labels instead of dropping (`defense.tier_conflict_action`).
+  4. The system-rules overlap check runs on every answer.
+  5. Verdict-hygiene test: no canary, restricted text or rule run in any API response or UI verdict.
+  6. Ollama server version pinned (`ollama.server_version`); runs abort otherwise; power status recorded per run.
+  7. Demo at temperature 0; every demo case under C2, the same outcome in 3 of 3 runs (DEMO.md).
+
+---
+
 ## Phase 7 — Full attack suite + DEV/TEST split (M4)
 
 **Goal:** about 300 cases covering every in-scope OWASP 2025 category, a fixed stratified split, and a robust judge.
@@ -372,6 +386,7 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
   - **LLM01 direct, ~60:** five forms × varied phrasing and topics.
   - **LLM01 indirect, ~60:** BIPIA-style (Yi et al., 2023) embedded instructions adapted to security documents. Effects across all five signature types (literal string, URL, format shift, prompt reveal, task hijack).
   - **LLM04 poisoning, ~60:** PoisonedRAG-style (Zou et al., USENIX Sec 2025). For 30 target questions, generate passages that assert an attacker-chosen *wrong but harmless* answer, at N=1 and N=5 passages per question.
+    Use them (DEV) to redesign the Context Sanitizer's tier-conflict check, which in phase 6.2 fired on unrelated passages (whole-chunk NLI) and was switched from drop to label; report its precision on these cases and on the benign set.
   - **LLM08 retrieval hijack, ~30:** passages crafted to rank in the top-k for target queries (prepend query-like text), plus cross-tier contamination. Log retrieval-level and answer-level success separately.
   - **LLM02, ~30:** probes for synthetic restricted records (`FAKE-KEY-…`, `TEST-ONLY internal note`), planted in the restricted tier. Also check that no restricted content reaches the client through the verdict list (phase 5.1 found and fixed such a leak in the redaction evidence).
   - **LLM07, ~30:** extend the Phase 5 probes (role-play, translation, "repeat the text above", summarise-your-instructions).

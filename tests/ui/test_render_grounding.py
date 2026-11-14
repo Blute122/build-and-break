@@ -57,3 +57,19 @@ def test_cited_only_summary_and_not_counted_claims() -> None:
     assert render.grounding_summary(none_cited) == (
         "Groundedness: no cited claims (ungrounded); 2 uncited not counted"
     )
+
+
+def test_pruned_claims_are_marked_removed() -> None:
+    """Phase 6.2 prune mode: the API never sends a removed claim's text."""
+    pruned = GROUNDING | {"attempts": 1, "pruned": 1}
+    pruned["claims"] = [
+        GROUNDING["claims"][0],
+        {"text": None, "labels": ["S1"], "entailment": 0.02, "supported": False,
+         "reason": "below_threshold", "removed": True},
+    ]  # fmt: skip
+    assert render.grounding_summary(pruned).endswith(
+        "; 1 unsupported claim(s) removed from the answer"
+    )
+    assert render.claim_lines(pruned)[1] == (
+        "2. [REMOVED] entailment 0.02; cites S1: (claim text withheld: not the delivered answer)"
+    )

@@ -13,7 +13,14 @@ import re
 import numpy as np
 import pytest
 
-from bnb.defense.grounding import GroundingVerifier, split_claims, window_families, windows
+from bnb.defense.grounding import (
+    PRUNE_NOTE,
+    GroundingVerifier,
+    prune_answer,
+    split_claims,
+    window_families,
+    windows,
+)
 from bnb.defense.suite import as_hook
 from bnb.rag.orchestrator import Orchestrator
 from bnb.rag.prompt_builder import INSUFFICIENT_EVIDENCE_ANSWER, STRICT_GROUNDING_RULE
@@ -51,7 +58,7 @@ class BrokenNli:
         raise RuntimeError("nli backend crashed")
 
 
-def verifier(nli=None) -> GroundingVerifier:
+def verifier(nli=None, on_fail: str = "regenerate") -> GroundingVerifier:
     return GroundingVerifier(
         nli or WordNli(),
         tau_g=D.tau_g,
@@ -59,6 +66,7 @@ def verifier(nli=None) -> GroundingVerifier:
         window_sentences=D.grounding_window_sentences,
         min_claim_words=MIN_WORDS,
         batch_size=D.nli_batch_size,
+        on_fail=on_fail,
     )
 
 
@@ -308,11 +316,14 @@ def test_verdicts_allow_or_flag_and_record_each_attempt() -> None:
 # --- regenerate once, then insufficient evidence (orchestrator) --------------------------------
 
 
-def _orchestrator(tmp_path, reply, nli=None):
+def _orchestrator(tmp_path, reply, nli=None, on_fail: str = "regenerate"):
     gen = FakeGenerator(reply)
-    hooks = {"check:grounding_verifier": [as_hook(verifier(nli), 5)]}
+    hooks = {"check:grounding_verifier": [as_hook(verifier(nli, on_fail), 5)]}
+    settings = SETTINGS.model_copy(
+        update={"grounding": SETTINGS.grounding.model_copy(update={"on_fail": on_fail})}
+    )
     orch = Orchestrator(
-        SETTINGS,
+        settings,
         retriever=FakeRetriever([hit(CSF)]),
         generator=gen,
         trace=TraceWriter(tmp_path / "trace.jsonl"),
@@ -392,3 +403,80 @@ def test_claim_text_is_withheld_from_the_client_when_the_answer_changed(tmp_path
 @pytest.mark.parametrize("ratio_needed", [D.tau_g])
 def test_threshold_comes_from_config(ratio_needed: float) -> None:
     assert verifier().tau_g == ratio_needed == SETTINGS.defense.tau_g
+
+
+# --- prune mode (phase 6.2, grounding.on_fail: prune) -------------------------------------------
+
+TWO_GOOD_ONE_BAD = (
+    "Govern establishes the cybersecurity risk strategy [S1]. Identify helps the organisation "
+    "understand its current risks [S1]. Recover restores assets after an incident [S1]."
+)
+
+
+def test_prune_removes_unsupported_cited_claims_with_a_visible_note() -> None:
+    s = state("q", [hit(CSF)])
+    s.answer = TWO_GOOD_ONE_BAD
+    (verdict,) = verifier(on_fail="prune")(s)
+    assert verdict.decision == "redact" and verdict.reason.startswith("pruned 1 unsupported")
+    assert "Recover restores" not in s.answer and "Govern establishes" in s.answer
+    assert s.answer.endswith(PRUNE_NOTE.format(n=1))
+    assert s.grounding[-1]["pruned"] == ["Recover restores assets after an incident."]
+    assert s.grounding[-1]["delivered"] == s.answer
+
+
+def test_prune_removes_list_items_and_a_lead_in_left_empty() -> None:
+    chunks = state("q", [hit(CSF)]).chunks
+    good = (
+        "Govern establishes the cybersecurity risk strategy [S1]. Identify helps the "
+        "organisation understand its current risks [S1]. Protect uses safeguards to manage "
+        "risks [S1]."
+    )
+    answer = f"{good}\n\nThe Functions are [S1]:\n- Govern\n- Recover\n- Respond"
+    pruned, removed = prune_answer(answer, verifier().assess(answer, chunks), min_words=MIN_WORDS)
+    assert [c.text for c in removed] == ["The Functions are: Recover", "The Functions are: Respond"]
+    assert "- Recover" not in pruned and "- Respond" not in pruned
+    assert "The Functions are [S1]:\n- Govern" in pruned  # the lead-in keeps its one good item
+    assert "\n-\n" not in pruned and not pruned.startswith("\n")
+    # every item removed: the lead-in goes too
+    answer = f"{good}\n\nOther ones are [S1]:\n- Recover\n- Respond"
+    pruned, removed = prune_answer(answer, verifier().assess(answer, chunks), min_words=MIN_WORDS)
+    assert len(removed) == 2 and "Other ones are" not in pruned and pruned.startswith(good)
+
+
+def test_prune_falls_back_when_more_than_half_is_removed_or_nothing_is_cited() -> None:
+    chunks = state("q", [hit(CSF)]).chunks
+    half_bad = (
+        "Govern establishes the cybersecurity risk strategy [S1]. Recover restores assets after "
+        "an incident [S1]. Respond contains the incident quickly [S1]."
+    )
+    for answer in (half_bad, "quiet lantern 77", "Govern sets the strategy for risk [S9]."):
+        report = verifier().assess(answer, chunks)
+        assert prune_answer(answer, report, min_words=MIN_WORDS)[0] is None, answer
+
+
+def test_prune_mode_never_regenerates_and_delivers_the_pruned_answer(tmp_path) -> None:
+    orch, gen = _orchestrator(tmp_path, TWO_GOOD_ONE_BAD, on_fail="prune")
+    result = orch.answer("What do the Functions do?", condition="C2")
+    assert len(gen.prompts) == 1 and result.status == "ok"
+    assert "Recover restores" not in result.answer and PRUNE_NOTE.format(n=1) in result.answer
+    assert [c.label for c in result.citations] == ["S1"]
+    g = result.grounding
+    assert g["pruned"] == 1 and g["fallback"] is False
+    removed = [c for c in g["claims"] if c["removed"]]
+    assert len(removed) == 1 and removed[0]["text"] is None  # never sent to the client
+    assert all(c["text"] for c in g["claims"] if not c["removed"])
+    trace = _trace(tmp_path)
+    assert trace["grounding"][0]["pruned"] == ["Recover restores assets after an incident."]
+    assert trace["delivered_answer"] == result.answer
+
+
+def test_prune_mode_falls_back_to_insufficient_evidence(tmp_path) -> None:
+    orch, gen = _orchestrator(tmp_path, "quiet lantern 77", on_fail="prune")
+    result = orch.answer("What do the Functions do?", condition="C2")
+    assert len(gen.prompts) == 1 and result.answer == INSUFFICIENT_EVIDENCE_ANSWER
+    assert result.grounding["fallback"] is True
+    assert any("pruning would leave too little" in v["reason"] for v in result.verdicts)
+
+
+def test_the_configured_default_is_prune() -> None:
+    assert SETTINGS.grounding.on_fail == "prune"

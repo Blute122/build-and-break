@@ -188,6 +188,7 @@ def show_answer(result: dict[str, Any]) -> None:
                         "score": round(r["score"], 3),
                         "boost": r["boost"],
                         "quarantined": r["quarantined"],
+                        "conflict": r.get("conflict"),  # phase 6.2: prefer this S#
                         "chunk_id": r["chunk_id"],
                     }
                     for r in result["retrieved"]

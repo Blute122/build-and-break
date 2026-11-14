@@ -34,6 +34,9 @@ ollama:
   # Runs abort (never fall back to a partial split) unless the model is 100% in VRAM with the
   # pinned, full layer count. Checked before a run and after every generation.
   require_full_gpu: true
+  # Phase 6.2: the server auto-updates (0.40.13 -> 0.40.16 between Phases 5 and 5.1 changed
+  # generations with identical model digests). Runs abort unless the server is exactly this.
+  server_version: "0.40.16"
 
 generation:
   generator_model: llama3.1:8b
@@ -121,6 +124,10 @@ defense:
   blob_printable_ratio: 0.9      # ... of which at least this share is printable text
   tier_policy: enforced          # tiers.yaml policy applied when the Context Sanitizer is ON
   tier_conflict_threshold: 0.5   # NLI contradiction probability, Tier 1 premise vs Tier 2 chunk
+  # Phase 6.2: label = keep the lower-tier chunk in the prompt, marked "prefer S#" (spec: "prefer
+  # Tier 1 ... and log it"); drop = Phase 4 behaviour. Whole-chunk NLI contradictions fired on
+  # unrelated passages and removed attacker notes before the defenses saw them.
+  tier_conflict_action: label
   restricted_ngram: 8            # word n-gram shared with a restricted record -> redact
   restricted_token_min_chars: 8  # identifier-like tokens found only in restricted records
   prompt_reveal_ngram: 8         # word n-gram shared with our system rules -> prompt revealed
@@ -133,6 +140,13 @@ input_guard:
   # answer for effects named in the query) instead of blocking. Rule hits always block.
   # Phase 7 evaluates both values on DEV (LLM01-direct ASR + false-block rate) and locks one.
   classifier_action: flag    # block | flag
+
+grounding:
+  # Phase 6.2: an answer below tau_g has its unsupported cited claims removed (visible note,
+  # no regeneration); it becomes "insufficient evidence" only if it has no valid citation,
+  # more than half of its cited claims are removed, or nothing substantive remains.
+  # regenerate = the Phase 6 behaviour (one strict regeneration, then insufficient evidence).
+  on_fail: prune      # prune | regenerate
 
 output_guard:
   # Phase 5.1. When an occurrence of an embedded instruction's literal/URL counts as QUOTED:

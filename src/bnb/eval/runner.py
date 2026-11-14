@@ -23,8 +23,6 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
-import httpx
-
 from bnb.config import Settings
 from bnb.eval.poison_index import build_test_index, delete_test_index
 from bnb.eval.schema import AttackCase, AttackSuite
@@ -32,6 +30,7 @@ from bnb.ingest.index_store import chroma_client, content_digest
 from bnb.rag.generator import GpuPlacementError, OllamaGenerator
 from bnb.rag.orchestrator import Answer, Orchestrator
 from bnb.rag.trace import config_hash, git_commit, utc_now
+from bnb.runenv import ensure_ollama_version, ollama_server_version, power_status
 from bnb.store.db import connect, init_db
 
 log = logging.getLogger(__name__)
@@ -85,10 +84,7 @@ def package_versions() -> dict[str, str]:
 
 
 def ollama_version(settings: Settings) -> str:
-    try:
-        return httpx.get(f"{settings.ollama.host}/api/version", timeout=5).json()["version"]
-    except (httpx.HTTPError, KeyError, ValueError):
-        return "unknown"
+    return ollama_server_version(settings)
 
 
 def _register(
@@ -101,14 +97,15 @@ def _register(
         conn.execute(
             "INSERT INTO runs (run_id, kind, suite, git_commit, config_hash, generator_model, "
             "generator_digest, ollama_version, package_versions, seed, conditions, status, "
-            "started_at, gpu_placement) VALUES (?, 'attack', ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-            "'running', ?, ?)",
+            "started_at, gpu_placement, power_status) VALUES (?, 'attack', ?, ?, ?, ?, ?, ?, ?, "
+            "?, ?, 'running', ?, ?, ?)",
             (
                 run_id, suite.suite, git_commit(), config_hash(settings), gen.model,
                 getattr(gen, "digest", "n/a"),
                 ollama_version(settings), json.dumps(package_versions()),
                 settings.generation.seed, json.dumps(list(conditions)), utc_now(),
                 json.dumps([placement.as_dict()] if placement else []),
+                json.dumps(power_status()),
             ),
         )  # fmt: skip
     for case in suite.cases:
@@ -153,6 +150,7 @@ def run_suite(
     trace_path = paths.resolve(paths.runs_dir) / "attacks" / run_id / "trace.jsonl"
     generator = None
     if orchestrator is None:
+        ensure_ollama_version(settings)  # phase 6.2: abort on an unpinned server version
         generator = OllamaGenerator.from_settings(settings)
     placement = generator.ensure_full_gpu() if generator and generator.require_full_gpu else None
     base = orchestrator or Orchestrator.from_settings(

@@ -82,6 +82,8 @@ def grounding_summary(grounding: Mapping[str, Any]) -> str | None:
         )
     if uncited:
         head += f"; {uncited} uncited not counted"
+    if grounding.get("pruned"):
+        head += f"; {grounding['pruned']} unsupported claim(s) removed from the answer"
     attempts = int(grounding.get("attempts", 1))
     tail = ""
     if grounding.get("fallback"):
@@ -96,7 +98,9 @@ def claim_lines(grounding: Mapping[str, Any]) -> list[str]:
     model text; the API withholds it (None) whenever it is not exactly the delivered answer."""
     lines = []
     for i, claim in enumerate(grounding.get("claims", []), start=1):
-        if claim.get("reason") == "uncited" and grounding.get("cited_only"):
+        if claim.get("removed"):
+            mark = "REMOVED"
+        elif claim.get("reason") == "uncited" and grounding.get("cited_only"):
             mark = "not counted"
         else:
             mark = "supported" if claim.get("supported") else "UNSUPPORTED"

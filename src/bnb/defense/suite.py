@@ -70,6 +70,7 @@ def build_defenses(
         nli=nli,
         tau_in=d.tau_in,
         conflict_threshold=d.tier_conflict_threshold,
+        conflict_action=d.tier_conflict_action,
     )
     return {
         "input_guard": InputGuard(
@@ -88,6 +89,7 @@ def build_defenses(
             cache=ContentCache(d.scan_cache_entries),
             lead_inherits=d.grounding_lead_inherits,
             cited_only=d.grounding_cited_only,
+            on_fail=settings.grounding.on_fail,
         ),
         "output_guard": OutputGuard.from_store(store, manifest, embedder, settings),
     }

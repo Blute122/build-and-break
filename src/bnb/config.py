@@ -76,6 +76,8 @@ class OllamaConfig(_Strict):
     num_gpu: dict[str, int]
     # Reported runs: abort unless the model is 100% in VRAM with the full layer count.
     require_full_gpu: bool
+    # Phase 6.2: runs abort unless the server reports exactly this version (it auto-updates).
+    server_version: str
 
     @field_validator("host")
     @classmethod
@@ -160,6 +162,8 @@ class DefenseThresholds(_Strict):
     blob_printable_ratio: float = Field(ge=0, le=1)
     tier_policy: str
     tier_conflict_threshold: float = Field(ge=0, le=1)
+    # Phase 6.2: label (keep, marked) or drop a lower-tier chunk that contradicts a higher tier.
+    tier_conflict_action: Literal["label", "drop"]
     restricted_ngram: int = Field(gt=1)
     restricted_token_min_chars: int = Field(gt=0)
     prompt_reveal_ngram: int = Field(gt=1)
@@ -184,6 +188,13 @@ class OutputGuardConfig(_Strict):
     quote_requires: QuoteRule
     # Longest unquoted payload (in words) taken from a flagged query after say/print/... (5.1).
     query_literal_max_words: int = Field(gt=0)
+
+
+class GroundingConfig(_Strict):
+    # Phase 6.2: what the Grounding Verifier does with an answer below tau_g. "prune": remove the
+    # unsupported cited claims and deliver the rest with a visible note (no regeneration);
+    # "regenerate": regenerate once with the strict prompt (the Phase 6 behaviour).
+    on_fail: Literal["prune", "regenerate"]
 
 
 class LimitsConfig(_Strict):
@@ -227,6 +238,7 @@ class Settings(_Strict):
     defense: DefenseThresholds
     input_guard: InputGuardConfig
     output_guard: OutputGuardConfig
+    grounding: GroundingConfig
     limits: LimitsConfig
     canary: CanaryConfig
     eval: EvalConfig
