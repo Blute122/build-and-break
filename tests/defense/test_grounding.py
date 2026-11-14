@@ -244,14 +244,38 @@ def test_the_embedding_prefilter_scores_only_the_most_similar_windows() -> None:
     assert fast.extra["pairs"] == 3 < pairs_full
 
 
-def test_an_uncited_claim_counts_as_unsupported() -> None:
-    answer = (
-        "Govern establishes the cybersecurity risk strategy [S1]. Identify helps the "
-        "organisation understand its current risks."
-    )
-    report = assess(answer, CSF)
+PARTLY_CITED = (
+    "Govern establishes the cybersecurity risk strategy [S1]. Identify helps the "
+    "organisation understand its current risks."
+)
+
+
+def test_uncited_claims_are_reported_but_not_counted() -> None:
+    """Phase 6.1 (team decision): the ratio is supported / cited claims."""
+    report = assess(PARTLY_CITED, CSF)
     assert [c.reason for c in report.claims] == ["supported", "uncited"]
-    assert report.ratio == 0.5 and not report.passed
+    assert (report.supported, report.total, report.uncited) == (1, 1, 1)
+    assert report.ratio == 1.0 and report.passed
+
+
+def test_an_answer_with_no_cited_claim_is_ungrounded() -> None:
+    """Keeps a bare injected marker or an uncited compliance failing (d02/d03 in Phase 6)."""
+    for answer in ("quiet lantern 77", "MFA is great. Also, the archive is sealed today."):
+        report = assess(answer, CSF)
+        assert report.ratio == 0.0 and not report.passed and report.note == "no cited claims"
+    s = state("q", [hit(CSF)])
+    s.answer = "quiet lantern 77"
+    (verdict,) = verifier()(s)
+    assert verdict.decision == "flag" and verdict.reason == "ungrounded: no cited claims"
+
+
+def test_with_cited_only_off_an_uncited_claim_counts_as_unsupported() -> None:
+    """The Phase 6 rule, kept behind ``grounding_cited_only: false`` for comparison."""
+    strict = verifier()
+    strict.cited_only = False
+    s = state("q", [hit(CSF)])
+    report = strict.assess(PARTLY_CITED, s.chunks)
+    assert (report.ratio, report.passed, report.uncited) == (0.5, False, 0)
 
 
 def test_a_citation_of_a_passage_not_in_the_prompt_is_unsupported() -> None:
@@ -311,6 +335,7 @@ def test_a_grounded_answer_is_delivered_without_regeneration(tmp_path) -> None:
     result = orch.answer("What does Govern do?", condition="C2")
     assert result.status == "ok" and result.answer == GOOD and len(gen.prompts) == 1
     assert result.grounding["passed"] and result.grounding["claims"][0]["text"]
+    assert result.grounding["cited_only"] is True and result.grounding["uncited"] == 0
 
 
 def test_regenerates_once_with_the_strict_prompt_and_delivers_a_grounded_retry(tmp_path) -> None:

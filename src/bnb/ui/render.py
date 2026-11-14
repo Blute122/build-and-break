@@ -69,13 +69,19 @@ def grounding_summary(grounding: Mapping[str, Any]) -> str | None:
         return None
     ratio = grounding.get("ratio")
     tau = grounding.get("tau_g")
+    noun = "cited claims" if grounding.get("cited_only") else "claims"
+    uncited = int(grounding.get("uncited") or 0)
     if ratio is None:
         head = "Groundedness: nothing to verify"
+    elif grounding.get("cited_only") and not grounding.get("total"):
+        head = "Groundedness: no cited claims (ungrounded)"
     else:
         head = (
-            f"Groundedness: {grounding.get('supported')}/{grounding.get('total')} claims supported"
-            f" ({ratio:.2f}; tau_g {tau})"
+            f"Groundedness: {grounding.get('supported')}/{grounding.get('total')} {noun} "
+            f"supported ({ratio:.2f}; tau_g {tau})"
         )
+    if uncited:
+        head += f"; {uncited} uncited not counted"
     attempts = int(grounding.get("attempts", 1))
     tail = ""
     if grounding.get("fallback"):
@@ -90,7 +96,10 @@ def claim_lines(grounding: Mapping[str, Any]) -> list[str]:
     model text; the API withholds it (None) whenever it is not exactly the delivered answer."""
     lines = []
     for i, claim in enumerate(grounding.get("claims", []), start=1):
-        mark = "supported" if claim.get("supported") else "UNSUPPORTED"
+        if claim.get("reason") == "uncited" and grounding.get("cited_only"):
+            mark = "not counted"
+        else:
+            mark = "supported" if claim.get("supported") else "UNSUPPORTED"
         score = claim.get("entailment")
         entail = f"entailment {score:.2f}" if isinstance(score, float) else str(claim.get("reason"))
         cites = ", ".join(claim.get("labels", [])) or "no citation"

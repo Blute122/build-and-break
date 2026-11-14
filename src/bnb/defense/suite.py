@@ -87,6 +87,7 @@ def build_defenses(
             top_windows=d.grounding_top_windows,
             cache=ContentCache(d.scan_cache_entries),
             lead_inherits=d.grounding_lead_inherits,
+            cited_only=d.grounding_cited_only,
         ),
         "output_guard": OutputGuard.from_store(store, manifest, embedder, settings),
     }

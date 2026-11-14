@@ -149,6 +149,8 @@ class DefenseThresholds(_Strict):
     nli_batch_size: int = Field(gt=0)
     # An uncited lead-in ("They are:") takes the citation of the claim right before it.
     grounding_lead_inherits: bool
+    # Phase 6.1: the ratio counts cited claims only; an answer with no cited claim is ungrounded.
+    grounding_cited_only: bool
     grounding_top_windows: int = Field(gt=0)  # bge pre-filter: windows NLI scores per claim
     defense_timeout_s: float = Field(gt=0)
     grounding_timeout_s: float = Field(gt=0)  # per verification attempt (Phase 6)

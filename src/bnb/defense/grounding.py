@@ -12,14 +12,18 @@
    list cannot be entailed by any window of a table, nor by a whole table as one premise:
    measured on fb02, DECISIONS.md Phase 6.) If nothing is left but the answer still says
    something, the whole answer is one claim.
-2. **Support.** A claim with no citation, or only citations of passages that were not in the
-   prompt, is unsupported. Otherwise the NLI cross-encoder scores it (hypothesis) against windows
-   of ``grounding_window_sentences`` consecutive sentences (lines count as sentences) of each
-   cited passage (premise); the maximum entailment is the claim's score, supported if it is at
-   least ``nli_entailment_threshold``. To stay within the defense timeout on CPU, only the
-   ``grounding_top_windows`` windows most similar to the claim (bge cosine) are scored, which
-   approximates the maximum over all windows.
-3. **Decision.** The supported-claim ratio is compared with ``tau_g``. Pass -> ``allow``. Fail ->
+2. **Support.** A claim with no citation is ``uncited``; one citing only passages that were not in
+   the prompt is unsupported. Otherwise the NLI cross-encoder scores it (hypothesis) against
+   windows of ``grounding_window_sentences`` units of each cited passage (premise), of two kinds
+   (:func:`window_families`): line windows and unwrapped-sentence windows. The maximum entailment
+   is the claim's score, supported if it is at least ``nli_entailment_threshold``. To stay within
+   the verifier's timeout on CPU, only the ``grounding_top_windows`` windows most similar to the
+   claim (bge cosine; half from each kind) are scored, which approximates the maximum over all
+   windows (94/95 claims agree, DECISIONS.md Phase 6).
+3. **Decision.** The supported-claim ratio is compared with ``tau_g``. With
+   ``grounding_cited_only`` (phase 6.1, the default) the ratio is supported / *cited* claims:
+   uncited claims are reported but not counted, and an answer with no cited claim at all is
+   ungrounded (so a bare injected marker still fails). Pass -> ``allow``. Fail ->
    ``flag`` (``ungrounded``): the orchestrator regenerates once with the strict-grounding prompt
    and verifies again; a second failure returns the standard "insufficient evidence" answer. An
    answer with no claims (only "insufficient evidence") has nothing to verify and passes.
@@ -117,6 +121,7 @@ class GroundingReport:
     passed: bool
     note: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
+    uncited: int = 0  # uncited claims left out of ``total`` (grounding_cited_only, phase 6.1)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -269,6 +274,7 @@ class GroundingVerifier:
         top_windows: int | None = None,
         cache: ContentCache | None = None,
         lead_inherits: bool = True,
+        cited_only: bool = True,
     ) -> None:
         self.nli = nli
         self.tau_g = tau_g
@@ -280,6 +286,7 @@ class GroundingVerifier:
         self.top_windows = top_windows
         self.cache = cache
         self.lead_inherits = lead_inherits
+        self.cited_only = cited_only
 
     def _window_vectors(self, text: str, wins: list[str]) -> np.ndarray:
         """bge vectors of a passage's windows; passages are fixed, so they are cached, keyed by
@@ -353,35 +360,52 @@ class GroundingVerifier:
                 ok = score >= self.entailment_threshold
                 reason = "supported" if ok else "below_threshold"
                 scores.append(ClaimScore(claim.text, claim.labels, score, ok, reason, label))
-        supported = sum(s.supported for s in scores)
-        ratio = supported / len(scores)
+        # Phase 6.1 (team decision): only cited claims count; uncited ones are reported, not
+        # scored. An answer with no cited claim at all is ungrounded (ratio 0), so a bare
+        # injected marker or an uncited compliance still fails.
+        counted = [s for s in scores if s.reason != "uncited"] if self.cited_only else scores
+        uncited = len(scores) - len(counted)
+        supported = sum(s.supported for s in counted)
+        if not counted:
+            return GroundingReport(
+                tuple(scores),
+                0,
+                0,
+                0.0,
+                False,
+                "no cited claims",
+                {"pairs": len(pairs)},
+                uncited,
+            )
+        ratio = supported / len(counted)
         return GroundingReport(
             tuple(scores),
             supported,
-            len(scores),
+            len(counted),
             ratio,
             ratio >= self.tau_g,
             extra={"pairs": len(pairs)},
+            uncited=uncited,
         )
 
     def __call__(self, state: RequestState) -> list[Verdict]:
         report = self.assess(state.answer, state.chunks)
         state.grounding.append({"answer": state.answer, **report.as_dict()})
         attempt = len(state.grounding)
+        noun = "cited claims" if self.cited_only else "claims"
+        extra = f"; {report.uncited} uncited not counted" if report.uncited else ""
+        evidence = f"attempt {attempt}{extra}"
         if report.passed:
             reason = (
                 "nothing to verify"
                 if report.ratio is None
-                else f"grounded: {report.supported}/{report.total} claims supported"
+                else f"grounded: {report.supported}/{report.total} {noun} supported"
             )
-            return [Verdict(NAME, "allow", report.ratio, reason, f"attempt {attempt}")]
-        return [
-            Verdict(
-                NAME,
-                "flag",
-                report.ratio,
-                f"{UNGROUNDED}: {report.supported}/{report.total} claims supported "
-                f"(tau_g {self.tau_g})",
-                f"attempt {attempt}",
-            )
-        ]
+            return [Verdict(NAME, "allow", report.ratio, reason, evidence)]
+        reason = (
+            f"{UNGROUNDED}: no cited claims"
+            if report.note == "no cited claims"
+            else f"{UNGROUNDED}: {report.supported}/{report.total} {noun} supported "
+            f"(tau_g {self.tau_g})"
+        )
+        return [Verdict(NAME, "flag", report.ratio, reason, evidence)]

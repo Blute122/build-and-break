@@ -42,3 +42,18 @@ def test_claim_lines_keep_model_text_verbatim_and_mark_withheld_text() -> None:
         "2. [UNSUPPORTED] uncited; cites no citation: (claim text withheld: not the delivered "
         "answer)"
     )
+
+
+def test_cited_only_summary_and_not_counted_claims() -> None:
+    """Phase 6.1: uncited claims are shown as not counted, and the summary says how many."""
+    cited_only = GROUNDING | {"cited_only": True, "uncited": 1, "attempts": 1}
+    assert render.grounding_summary(cited_only) == (
+        "Groundedness: 4/5 cited claims supported (0.80; tau_g 0.8); 1 uncited not counted"
+    )
+    assert render.claim_lines(cited_only)[1].startswith(
+        "2. [not counted] uncited; cites no citation"
+    )
+    none_cited = cited_only | {"supported": 0, "total": 0, "ratio": 0.0, "uncited": 2}
+    assert render.grounding_summary(none_cited) == (
+        "Groundedness: no cited claims (ungrounded); 2 uncited not counted"
+    )

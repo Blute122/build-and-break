@@ -337,7 +337,7 @@ Add a test that the clean index content (IDs, text, metadata, embeddings) is ide
 
 **Tasks**
 - `defense/grounding.py`:
-  - sentence and claim splitting; claims without citations count as unsupported,
+  - sentence and claim splitting; claims without citations count as unsupported (**phase 6.1, team decision: uncited claims are reported but not counted; an answer with no cited claim is ungrounded**),
   - NLI cross-encoder on CPU (premise = each sentence window of the cited chunk, hypothesis = claim); take the maximum entailment; supported when it is ≥ 0.5,
   - supported-claim ratio compared with τ_g,
   - on failure, the orchestrator regenerates once with a strict-grounding prompt; on a second failure it returns the standard "insufficient evidence" response.
@@ -346,7 +346,7 @@ Add a test that the clean index content (IDs, text, metadata, embeddings) is ide
 
 **Tests**
 - A supported claim passes and a contradicted claim fails.
-- An uncited claim counts as unsupported.
+- An uncited claim counts as unsupported (phase 6.1: is not counted; an answer with only uncited claims fails).
 - Regenerate-once and then insufficient evidence.
 - The verifier is fail-closed.
 

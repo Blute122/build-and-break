@@ -160,7 +160,14 @@ def render() -> str:
         "",
         block(grounding.IN_SENTENCE_CITATION),
         "",
-        f"Support: uncited claims and citations of passages not in the prompt are unsupported. "
+        (
+            "Counting (phase 6.1, `grounding_cited_only: true`): the ratio is supported / CITED "
+            "claims; uncited claims are reported but not counted, and an answer with no cited "
+            "claim at all is ungrounded. "
+            if d.grounding_cited_only
+            else "Counting (`grounding_cited_only: false`): uncited claims count as unsupported. "
+        )
+        + "Support: citations of passages not in the prompt are unsupported. "
         f"Otherwise NLI (`{get_settings().models.nli.model_id}`) scores the claim against "
         f"windows of {d.grounding_window_sentences} consecutive units of each cited passage, "
         "of two kinds: line windows (every line a unit, so table rows stay apart) and prose "

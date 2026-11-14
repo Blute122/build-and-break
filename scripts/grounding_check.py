@@ -77,6 +77,7 @@ def main() -> int:
             embed=embedder.embed_documents if prefilter else None,
             top_windows=d.grounding_top_windows if prefilter else None,
             lead_inherits=lead_inherits,
+            cited_only=d.grounding_cited_only,
         )
 
     configured = verifier(lead_inherits=d.grounding_lead_inherits, prefilter=True)
@@ -151,7 +152,11 @@ def sweep(trace: Path, condition: str, run_tau: float) -> int:
         cited = [c for c in attempt["claims"] if c["reason"] != "uncited"]
         return sum(c["supported"] for c in cited) / len(cited) if cited else 0.0
 
-    for name, ratio_of in (("as specified", as_specified), ("uncited not counted", cited_only)):
+    tables = (
+        ("as run (the stored ratios)", as_specified),
+        ("uncited not counted (recomputed from the stored claims)", cited_only),
+    )
+    for name, ratio_of in tables:
         print(f"\n{name}:\ntau_g  fallbacks  regenerated")
         for tau in (0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1):
             if tau > run_tau + 1e-9:

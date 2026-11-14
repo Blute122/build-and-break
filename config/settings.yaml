@@ -106,6 +106,10 @@ defense:
   # An uncited lead-in ("They are:") takes the citation of the claim right before it in the
   # same paragraph; its list items inherit it (Phase 6; false = literal "uncited = unsupported").
   grounding_lead_inherits: true
+  # Phase 6.1 (team decision): supported / CITED claims; uncited claims are reported, not
+  # counted; an answer with no cited claim at all is ungrounded. false = the Phase 6 rule
+  # (uncited claims count as unsupported).
+  grounding_cited_only: true
   defense_timeout_s: 30    # a defense that exceeds this fails closed
   # Grounding Verifier, per verification attempt: NLI on every claim takes far longer than
   # the other defenses (Phase 6: two fail-closed timeouts at 30 s on this CPU).

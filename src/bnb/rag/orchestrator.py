@@ -257,7 +257,9 @@ def _retrieved(state: RequestState) -> list[dict[str, Any]]:
     ]
 
 
-def _grounding_summary(state: RequestState, status: str, tau_g: float) -> dict[str, Any]:
+def _grounding_summary(
+    state: RequestState, status: str, tau_g: float, cited_only: bool
+) -> dict[str, Any]:
     """The final grounding report for clients. Claim text is model text from the verified
     answer; it is included only when that answer is exactly what is delivered (status ok, no
     fallback, unchanged by the Output Guard and the safety net). Otherwise it could show
@@ -273,6 +275,8 @@ def _grounding_summary(state: RequestState, status: str, tau_g: float) -> dict[s
         "ratio": final["ratio"],
         "supported": final["supported"],
         "total": final["total"],
+        "uncited": final.get("uncited", 0),
+        "cited_only": cited_only,  # phase 6.1: uncited claims are not counted
         "tau_g": tau_g,
         "claims": [
             {
@@ -542,7 +546,12 @@ class Orchestrator:
             defenses=asdict(state.defenses),
             temperature=state.temperature,
             retrieved=tuple(_retrieved(state)),
-            grounding=_grounding_summary(state, status, self.settings.defense.tau_g),
+            grounding=_grounding_summary(
+                state,
+                status,
+                self.settings.defense.tau_g,
+                self.settings.defense.grounding_cited_only,
+            ),
         )
         self._write_trace(state, result, reason, started_at, session_canary=canary)
         log.info(
