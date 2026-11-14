@@ -1586,6 +1586,11 @@ first.
   paragraph(s) it introduces, not only list items (fb13); (b) split compound claims ("asking ...,
   collecting ..., checking ... and hovering ...") into atomic claims before NLI (fb07). Both are
   for the team; Phase 7's 100-question benign set gives a fair place to test them.
+  **Team decision (2026-11-14, after the phase 6.2 report): apply both in Phase 7**, each behind
+  its own config flag, evaluated on the DEV split only and locked before tau_g is tuned (task
+  added to BUILD_PHASES.md, Phase 7). fb07 and fb13 are DEV-locked and the fixes were designed
+  from them, so their passing is expected and is not evidence; the evidence is the rest of the
+  benign DEV set, the attack DEV ASR, and finally TEST.
   **Cost of pruning:** 21 of 97 cited claims removed, nearly all from answers labelled
   faithful; the one mis-cited claim (fb18) was correctly removed. Prune turns refusals into
   thinner answers; it does not make the NLI less strict.

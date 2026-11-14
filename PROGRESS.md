@@ -102,7 +102,8 @@ Runs: prune `falseblock-20261114T134129-6b71d4`, regenerate `falseblock-20261114
   integration test, the every-answer rules test, removed-claim rendering.
 
 ### Known limitations
-- Targets for prune mode not met (above); the two candidate fixes are for the team.
+- Targets for prune mode not met (above). The team approved both candidate fixes for Phase 7
+  (flagged, evaluated on DEV only; BUILD_PHASES.md, Phase 7).
 - The tier-conflict check still uses whole-chunk NLI; it only labels now, and needs LLM04 cases
   (Phase 7) to be redesigned.
 - Faithfulness labels are the assistant's judgment, to be confirmed by the team.

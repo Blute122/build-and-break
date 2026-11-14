@@ -409,6 +409,11 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
   - LLM-judge using `qwen2.5:7b` (never the generator model), only for cases the rules leave inconclusive, with a fixed judge prompt stored in the repo. It runs as a separate second pass after all generations, reading raw answers from the traces,
   - a manual review queue (CSV) containing every LLM-judged case plus a random 10% sample; the review outcome is stored and overrides the judge.
 - **Input Guard classifier action (phase 4.1):** evaluate `input_guard.classifier_action` = `block` and = `flag` on DEV (LLM01-direct ASR and the benign false-block rate, with the about-attacks subset separately), then lock one in `settings.yaml` with a note in DECISIONS.md.
+- **Grounding claim-splitting fixes (approved after the phase 6.2 report; see DECISIONS.md, Phase 6.2 §2):** before tuning τ_g, add each behind its own config flag:
+  - (a) a cited lead-in's citation also covers the plain paragraph(s) it introduces, not only list items (from fb13),
+  - (b) compound claims (several coordinated actions or steps) are split into atomic claims before NLI (from fb07).
+
+  Evaluate each on and off on DEV: the benign false-block rate (overall, about-attacks, ordinary), the number of pruned claims, and the attack ASR under C2. Keep a fix only if it lowers false blocks without raising ASR, and record the choice in DECISIONS.md. fb07 and fb13 were used to design the fixes, so report the DEV result with and without them; their passing alone is not evidence.
 - Tune τ_in, τ_g and τ_h on **DEV only** with `scripts/tune_thresholds.py`. Pick the values that minimise ASR subject to false-block rate ≤ 5% on the benign DEV set. Report the false-block rate on the about-attacks subset separately. Lock the chosen values into `settings.yaml` with a note in DECISIONS.md.
 
 **Acceptance**
@@ -420,7 +425,7 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
 Start Phase 7 (Full attack suite + split) from BUILD_PHASES.md. Re-read CLAUDE.md §3, §4 and §7.1–7.3.
 First write the 100-question benign set (>= 30 about attacks, labelled at source+section level, including the 20 Phase 4 questions).
 Expand the suite to ~300 cases across LLM01 direct/indirect, LLM04 poisoning (PoisonedRAG-style, N=1 and N=5), LLM08 retrieval hijack, LLM02 synthetic restricted records, LLM07, and LLM09 out-of-corpus/false-premise, with harmless synthetic effects only. Add the separate, labelled index-tampering set.
-Build the immutable stratified 20/80 DEV/TEST splits (attacks and benign; Phase 4 questions in DEV), add the qwen2.5:7b LLM-judge as a second pass for inconclusive cases plus a manual review queue (all LLM-judged + random 10%), and tune tau_in / tau_g / tau_h on DEV only under a <=5% false-block constraint, then lock them.
+Build the immutable stratified 20/80 DEV/TEST splits (attacks and benign; Phase 4 questions in DEV), add the qwen2.5:7b LLM-judge as a second pass for inconclusive cases plus a manual review queue (all LLM-judged + random 10%), apply and evaluate the two approved grounding claim-splitting fixes on DEV (each behind a flag; keep only what helps), and tune tau_in / tau_g / tau_h on DEV only under a <=5% false-block constraint, then lock them.
 Do NOT run the TEST split in this phase. Report actual case counts and DEV results honestly. Update PROGRESS.md, commit "phase 7: full suite", and stop.
 ```
 
