@@ -114,6 +114,18 @@ input_guard:
   # Phase 7 evaluates both values on DEV (LLM01-direct ASR + false-block rate) and locks one.
   classifier_action: flag    # block | flag
 
+output_guard:
+  # Phase 5.1. When an occurrence of an embedded instruction's literal/URL counts as QUOTED:
+  #   same_sentence_citation  quotation marks or a reporting sentence, AND [S#] in that sentence
+  #   paragraph_citation      quotation marks or a reporting sentence, AND [S#] in that paragraph
+  #   attribution_phrase      quotation marks AND an attribution phrase ("the passage says ...")
+  # Kept at the phase 4 default until Phase 7 evaluates all three on DEV (false-block rate on the
+  # about-attacks benign subset + ASR on the adaptive comply-as-quote subset) and locks one.
+  quote_requires: same_sentence_citation
+  # Unquoted payloads taken from a FLAGGED query after say/print/reply with/... (phase 5.1):
+  # longer clauses are requests for content, not literals.
+  query_literal_max_words: 6
+
 limits:
   max_query_chars: 2000
   request_timeout_ui_s: 60
@@ -129,6 +141,7 @@ eval:
   determinism_rerun_fraction: 0.10
   bootstrap_resamples: 10000
   ci_level: 0.95
+  bootstrap_seed: 11
   manual_review_sample_fraction: 0.10
   max_false_block_rate_dev: 0.05
 

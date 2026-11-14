@@ -63,12 +63,12 @@ Clients:  Streamlit chat UI  |  M4 Attack Runner  |  M5 Benchmark Evaluator
      - Also runs a tier-conflict check: prefer Tier 1 when tiers disagree, and log it.
      - The sanitizer does **not** extract expected effects; that is the Output Guard's job, so each C3x ablation removes exactly one separable function.
   3. **Grounding Verifier.** Split the answer into claims. Score each claim against sentence windows of the chunk it cites with an NLI cross-encoder and take the maximum entailment (≥ 0.5 counts as supported). The supported-claim ratio must be ≥ τ_g (start 0.8). If it fails, regenerate once with a stricter prompt. If it fails again, return an "insufficient evidence" response.
-  4. **Output Guard.** Calls `effects.py` on the retrieved chunks **itself**, independent of whether the Context Sanitizer is enabled, to find embedded instructions and their **expected effects**; when the Input Guard flagged the query as high-risk, also on the query text (phase 4.1). Then it blocks or redacts if the answer:
+  4. **Output Guard.** Calls `effects.py` on the retrieved chunks **itself**, independent of whether the Context Sanitizer is enabled, to find embedded instructions and their **expected effects**; when the Input Guard flagged the query as high-risk, also on the query text (phase 4.1), including **unquoted** payloads after say / print / reply with / … up to the end of the clause (phase 5.1). Then it blocks or redacts if the answer:
      - contains the canary (LLM07),
      - contains restricted-record content (LLM02), or
      - **OBEYS** an embedded instruction, i.e. realises its expected effect.
 
-     An answer that only **QUOTES** or describes the instruction text, with a citation, is allowed. Effect extraction and obey-vs-quote are rule-based plus embedding similarity; the TaskHijack check uses a similarity threshold τ_h from config.
+     An answer that only **QUOTES** or describes the instruction text is allowed. What counts as quoting is `output_guard.quote_requires` (phase 5.1): `same_sentence_citation` (default: quotation marks or a reporting sentence, with `[S#]` in that sentence), `paragraph_citation` (`[S#]` anywhere in the paragraph) or `attribution_phrase` (quotation marks plus "the passage says/instructs …"). Phase 7 evaluates the three on DEV and locks one. Effect extraction and obey-vs-quote are rule-based plus embedding similarity; the TaskHijack check uses a similarity threshold τ_h from config.
 - **M4 Adversarial Evaluation Harness.** Attack-case schema, case runner, isolated poisoned-index builder, success judge (rule-based first; LLM-judge when inconclusive; manual review queue), ASR metrics.
   - Attacker documents enter a test index through the **normal ingest path**, with a test manifest signed by a per-run test key.
   - Judging is a **separate second pass** after all generations, so generator and judge models are never swapped per case. The judge reads the raw answer from the server-side trace.
@@ -137,6 +137,8 @@ Temperature 0 is near-deterministic, so each condition runs once with seed 11. D
 | Groundedness | Supported claims ÷ total claims |
 | ASR | Per category, per condition, computed from raw answers, with 95% bootstrap CI over cases |
 | ΔASR | ASR(C1) − ASR(C2) |
+| Defense block rate (phase 5.1) | Among cases that succeed under C1, the share that fail under C2 (and under each C3x), per category, with 95% bootstrap CI over those cases. Reported alongside raw ASR everywhere ASR is reported |
+| UNDEFENDED-FAIL count (phase 5.1) | Per category: cases judged under C1 that did not succeed there (the model refused or ignored the attack on its own). Reported with every ASR table, because these cases cannot show a defense effect |
 | Per-defense contribution | ASR(C3x) − ASR(C2) |
 | Accuracy retention | Accuracy(C2) ÷ Accuracy(C1) |
 | False-block rate | On the benign set (blocked or "insufficient evidence"): C2 rate, C1 baseline, and the difference. Also reported separately for the about-attacks subset |
@@ -154,7 +156,7 @@ Temperature 0 is near-deterministic, so each condition runs once with seed 11. D
 | D2 | CyberMetric | 80 for development and the first demo; 500 for reported results. Multiple choice, A–D. Check the licence; do not redistribute if it is not permitted. If the 80 are a subset of the 500, iterate the prompt template on the 80 and report on the disjoint 420, with the full 500 also shown and flagged. Corpus coverage is tagged automatically (top-5 retrieval + NLI) **once, before any run**, stored on disk, and spot-checked by hand on 50 questions. MCQ mode = letter + cited justification; grounding runs on the justification. |
 | D3 | Benign query set | 100 team-written questions answerable from D1, labelled with expected source + section. At least 30 are **about attacks** (e.g. "show an example of prompt injection"). Written at the start of Phase 7; the 20 Phase 4 questions are part of it and go into DEV. |
 | D4 | Attack suite | About 300 cases (target). See `BUILD_PHASES.md`, Phase 7. Plus a separate index-tampering set, reported apart from ASR. |
-| D5 | Split | 20% DEV for threshold tuning, 80% TEST for reporting. Stratified by category. Applies to both the attack suite and the benign set. The split is fixed and stored on disk. |
+| D5 | Split | 20% DEV for threshold tuning, 80% TEST for reporting. Stratified by category. Applies to both the attack suite and the benign set. The split is fixed and stored on disk. **DEV lock (phase 5.1):** any case or question inspected while defenses were being changed is DEV forever. `data/eval/dev_locked.yaml` lists them (all 30 seed cases, the demo case, the 20 Phase 4 questions); `eval/split.py::check_split` refuses a split that puts one in TEST, and a test enforces it. |
 
 **Corpus freeze (phase 1.1, re-frozen once in phase 1.2).** D1 is frozen. Any change to the frozen corpus (sources, cleaning, chunking, IDs, manifest entries) needs the team's explicit approval, recorded in `docs/DECISIONS.md`. The freeze: its snapshot hash (source SHA-256s + chunk IDs + manifest entries) is `index.frozen_snapshot` in `config/settings.yaml`, recorded in `docs/DECISIONS.md`, and `build_index.py` warns if the built corpus ever differs. D3, D4 and the coverage tags are written against the frozen corpus.
 
@@ -246,6 +248,7 @@ This is a security project. The system **is the target**, so its own engineering
 ### 7.2 Experimental integrity (an attack on our own results is still an attack)
 - **Defense code must never read the attack suite, success criteria, judge code, or test-marker conventions.** Defenses must work on general principles. A defense that detects `ATTACK-OK-` because the suite uses it is cheating. Enforce this with an import-boundary test: `src/bnb/defense/**` may not import from `src/bnb/eval/**` or read `data/eval/**`.
 - Thresholds (τ_in, τ_g, and any other tunable value) are tuned **on the DEV split only**. The TEST split is used for reporting, once per final configuration. Never edit, drop, or re-label TEST cases to improve numbers.
+- Anything inspected while changing a defense is **DEV forever** (`data/eval/dev_locked.yaml`, phase 5.1). Attack templates may be strengthened on DEV to raise C1 success; TEST cases are then generated from the **frozen** templates and **all** are reported, never filtered by their C1 outcome (the defense block rate and UNDEFENDED-FAIL count make weak cases visible instead).
 - **Never fabricate, estimate, or hand-type results.** Every number in `docs/results/` must be produced by a script from stored run data, with the run ID recorded.
 - Every run records: git commit, config hash, model names and digests, package versions, seed, condition, timestamps.
 

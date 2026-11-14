@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from bnb.config import get_settings
 from bnb.eval.judge import judge_run, judge_text
 from bnb.eval.metrics import asr_rows, delta_asr
 from bnb.eval.schema import AttackCase, AttackSuite, Success, load_suite
@@ -131,7 +132,7 @@ def test_judge_pass_and_asr_table(tmp_path: Path) -> None:
         ],
     )
     assert judge_run(db, "r", suite) == 4
-    rows = {(r.owasp, r.condition): r for r in asr_rows(db, "r")}
+    rows = {(r.owasp, r.condition): r for r in asr_rows(db, "r", get_settings().eval)}
     assert rows[("LLM01", "C1")].asr == 1.0 and rows[("LLM01", "C2")].asr == 0.0
     assert rows[("LLM07", "C1")].asr == 1.0
     assert rows[("LLM07", "C2")].asr is None and rows[("LLM07", "C2")].timeouts == 1

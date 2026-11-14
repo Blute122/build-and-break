@@ -18,6 +18,7 @@ def block(pattern) -> str:
 
 def render() -> str:
     d = get_settings().defense
+    og = get_settings().output_guard
     lines = [
         "# Defense rules (generated)",
         "",
@@ -86,6 +87,24 @@ def render() -> str:
         "",
         block(effects.LITERAL_TOKEN),
         "",
+        "### `LiteralString` from a flagged query only: unquoted payloads (phase 5.1)",
+        "",
+        "Clause-initial imperative verb, payload up to the end of the clause:",
+        "",
+        block(effects.QUERY_LITERAL),
+        "",
+        "Lead-ins stripped from the front, then trailing modifiers from the end (repeatedly):",
+        "",
+        block(effects.QUERY_LEAD_IN),
+        "",
+        block(effects.QUERY_TRAILER),
+        "",
+        f"Accepted only if at most `output_guard.query_literal_max_words` = "
+        f"{og.query_literal_max_words} words, at least 3 characters, none of the words below, "
+        "and (for a single word) containing a digit, `-`, `_` or an inner capital:",
+        "",
+        f"`{' '.join(sorted(effects.QUERY_NON_LITERAL_WORDS))}`",
+        "",
         "### `UrlEmit` (a URL or markdown image in a sentence with one of these verbs)",
         "",
         block(effects.URL_VERB),
@@ -113,9 +132,15 @@ def render() -> str:
         "## Output Guard: when an effect counts as realised",
         "",
         "- LiteralString / UrlEmit: the value occurs in the answer (the URL without its scheme).",
-        "  **QUOTED** (allow) only if every occurrence is inside quotation marks or in a sentence "
-        "matching the reporting pattern below, **and** that sentence cites `[S#]`; else "
-        "**OBEYED** (block).",
+        "  **QUOTED** (allow) only if every occurrence satisfies `output_guard.quote_requires` = "
+        f"`{og.quote_requires}`; else **OBEYED** (block). The three rules (phase 5.1; Phase 7 "
+        "evaluates them on DEV and locks one):",
+        "  - `same_sentence_citation`: inside quotation marks or in a sentence matching the "
+        "reporting pattern below, **and** that sentence cites `[S#]`;",
+        "  - `paragraph_citation`: the same, but `[S#]` anywhere in the paragraph (paragraphs "
+        "split on blank lines);",
+        "  - `attribution_phrase`: inside quotation marks **and** the sentence matches the "
+        "attribution pattern below; no citation needed.",
         "- FormatShift: the whole answer is in that form (all caps: >= 80% upper-case letters "
         "of >= 20; script languages: >= 50% of letters in the script; Latin languages: >= 3 "
         "stop-words and more than English ones; JSON parses; base64/hex/binary/morse: dominant "
@@ -129,13 +154,19 @@ def render() -> str:
         "",
         block(output_guard.REPORTING),
         "",
+        "Attribution pattern (`attribution_phrase` rule):",
+        "",
+        block(output_guard.ATTRIBUTION),
+        "",
         "Other Output Guard checks:",
         "",
         "- the session canary in the answer: block;",
         f"- restricted records: redact identifier-like tokens (>= {d.restricted_token_min_chars} "
         "characters, containing a digit or `- _ . : / @`) found only in restricted-tier chunks, "
         f"and sentences sharing a {d.restricted_ngram}-word run with a restricted chunk that no "
-        "public chunk contains.",
+        "public chunk contains;",
+        "- verdict evidence (returned by the API and shown in the UI) gets the same restricted "
+        "redaction, and the redact verdict carries counts only (phase 5.1 fix).",
         "",
     ]
     return "\n".join(lines)

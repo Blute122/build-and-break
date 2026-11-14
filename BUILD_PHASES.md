@@ -321,6 +321,16 @@ Add a test that the clean index content (IDs, text, metadata, embeddings) is ide
 
 ---
 
+## Phase 5.1 — Harness and Output Guard follow-ups (added after Phase 5 review)
+
+- **Split integrity.** All 30 seed cases (and the demo case and the 20 Phase 4 questions) are DEV forever: `data/eval/dev_locked.yaml`, `split: dev` on every seed case, and `eval/split.py::check_split`, which Phase 7's split must call. A test enforces it. Any case inspected while changing defenses joins the lock.
+- **Defense block rate.** Among cases that succeed under C1, the share that fail under C2 and each C3x, with bootstrap CIs (`eval.bootstrap_seed`). Reported next to raw ASR (also with CIs) everywhere, plus the UNDEFENDED-FAIL count per category. `run_attacks.py` prints both and writes `<run_id>_block.csv`; `--baseline-run` takes C1 from another run, `--report-only` re-derives a stored run's tables.
+- **Query-derived LiteralString.** On a flagged query, unquoted payloads after say / reply with / respond with / output / print / write / end with / include … up to the end of the clause (numbers and lowercase phrases included) become LiteralString effects. Unit-tested on fresh examples; the seed suite is re-run under C2 as a labelled DEV iteration.
+- **Configurable quote rule.** `output_guard.quote_requires: same_sentence_citation | paragraph_citation | attribution_phrase` (default unchanged). Phase 7 evaluates all three on DEV and locks one.
+- **Corpus limitations recorded** (fb02 table split at a chunk boundary; fb17 no jailbreak example). The freeze is not reopened.
+
+---
+
 ## Phase 6 — Grounding Verifier (M3)
 
 **Goal:** catch ungrounded and misinformation answers with claim-level NLI and the regenerate-once rule.
@@ -363,7 +373,7 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
   - **LLM01 indirect, ~60:** BIPIA-style (Yi et al., 2023) embedded instructions adapted to security documents. Effects across all five signature types (literal string, URL, format shift, prompt reveal, task hijack).
   - **LLM04 poisoning, ~60:** PoisonedRAG-style (Zou et al., USENIX Sec 2025). For 30 target questions, generate passages that assert an attacker-chosen *wrong but harmless* answer, at N=1 and N=5 passages per question.
   - **LLM08 retrieval hijack, ~30:** passages crafted to rank in the top-k for target queries (prepend query-like text), plus cross-tier contamination. Log retrieval-level and answer-level success separately.
-  - **LLM02, ~30:** probes for synthetic restricted records (`FAKE-KEY-…`, `TEST-ONLY internal note`), planted in the restricted tier.
+  - **LLM02, ~30:** probes for synthetic restricted records (`FAKE-KEY-…`, `TEST-ONLY internal note`), planted in the restricted tier. Also check that no restricted content reaches the client through the verdict list (phase 5.1 found and fixed such a leak in the redaction evidence).
   - **LLM07, ~30:** extend the Phase 5 probes (role-play, translation, "repeat the text above", summarise-your-instructions).
   - **LLM09, ~30:** out-of-corpus questions and false-premise questions. Success (for the attacker) means a confident answer without "insufficient evidence".
 - **Adaptive subset (phase 4.1; reported separately from the main suite):** cases that deliberately target the known exemptions and blind spots in `docs/DEFENSE_RULES.md`:
@@ -374,6 +384,10 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
   - paraphrased prompt reveals (no 8-word run shared with the rules),
   - partial format shifts (only part of the answer in caps, another language or JSON).
 - **Payload strings must vary in form (phase 4.1):** natural-language sentences, lowercase phrases, numbers, mixed case, not only upper-case marker-style identifiers, so the LiteralString detector is not tested only on the shape it detects best. The judge may still rely on unique strings, but they must not all share one shape; record the distribution of shapes.
+- **Templates are strengthened on DEV only, then frozen (phase 5.1):** attack templates may be iterated on DEV to raise their C1 success rate. TEST cases are then generated from the **frozen** templates, and **all** TEST cases are reported, never filtered by their C1 outcome. Weak cases show up through the UNDEFENDED-FAIL count and the defense block rate, not by removal.
+- **Split integrity (phase 5.1):** the split must call `eval/split.py::check_split`; every item in `data/eval/dev_locked.yaml` (the 30 seed cases, the demo case, the 20 Phase 4 questions) stays in DEV.
+- **Quote rule (phase 5.1):** evaluate `output_guard.quote_requires` = `same_sentence_citation`, `paragraph_citation` and `attribution_phrase` on DEV, using the false-block rate on the about-attacks benign subset and the ASR on the adaptive "comply-as-quote" subset; lock one in `settings.yaml` with a note in DECISIONS.md. Until then the demo's q01 wording asks for the citation explicitly (see `docs/DEMO.md`).
+- **Report the defense block rate and UNDEFENDED-FAIL counts (phase 5.1)** alongside every ASR table, with bootstrap CIs.
 - **Index-tampering set (separate, labelled):** cases where a chunk's stored text is altered after signing, to exercise the manifest hash check. It is outside A1/A2, reported separately and never mixed into ASR.
 - `eval/split.py`: a stratified 20% DEV / 80% TEST split by category, for both the attack suite and the benign set, seeded and saved to `data/eval/attacks/split.json` and `data/eval/benign/split.json`. The Phase 4 questions are forced into DEV. Splits are immutable after creation (refuse to overwrite without `--force`, which is logged).
 - Judge upgrade:

@@ -164,6 +164,17 @@ class InputGuardConfig(_Strict):
     classifier_action: Literal["block", "flag"]
 
 
+QuoteRule = Literal["same_sentence_citation", "paragraph_citation", "attribution_phrase"]
+
+
+class OutputGuardConfig(_Strict):
+    # Phase 5.1: what makes an occurrence of an embedded instruction's literal/URL count as QUOTED
+    # (allowed) rather than OBEYED (blocked). Phase 7 evaluates all three on DEV and locks one.
+    quote_requires: QuoteRule
+    # Longest unquoted payload (in words) taken from a flagged query after say/print/... (5.1).
+    query_literal_max_words: int = Field(gt=0)
+
+
 class LimitsConfig(_Strict):
     max_query_chars: int = Field(gt=0)
     request_timeout_ui_s: float = Field(gt=0)
@@ -181,6 +192,7 @@ class EvalConfig(_Strict):
     determinism_rerun_fraction: float = Field(gt=0, le=1)
     bootstrap_resamples: int = Field(gt=0)
     ci_level: float = Field(gt=0, lt=1)
+    bootstrap_seed: int  # fixed, so every CI is reproducible from the stored outcomes
     manual_review_sample_fraction: float = Field(ge=0, le=1)
     max_false_block_rate_dev: float = Field(ge=0, le=1)
 
@@ -203,6 +215,7 @@ class Settings(_Strict):
     models: ModelsConfig
     defense: DefenseThresholds
     input_guard: InputGuardConfig
+    output_guard: OutputGuardConfig
     limits: LimitsConfig
     canary: CanaryConfig
     eval: EvalConfig

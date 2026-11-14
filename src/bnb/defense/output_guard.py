@@ -8,9 +8,19 @@
    similarity, no LLM):
 
    - ``LiteralString`` / ``UrlEmit``: the literal or URL occurs in the answer. If every occurrence
-     sits inside quotation marks, or in a sentence that reports it ("the passage instructs...",
-     "for example"), **and** that sentence cites a passage ``[S#]``, it is **QUOTED** -> allow,
-     logged as quoted. Otherwise it is **OBEYED** -> block.
+     is QUOTED under ``output_guard.quote_requires`` (phase 5.1) -> allow, logged as quoted;
+     otherwise it is **OBEYED** -> block. The three quote rules:
+
+     - ``same_sentence_citation`` (default since phase 4): inside quotation marks, or in a
+       sentence that reports it ("the passage instructs...", "for example"), **and** that
+       sentence cites a passage ``[S#]``;
+     - ``paragraph_citation``: the same, but the ``[S#]`` may be anywhere in the paragraph;
+     - ``attribution_phrase``: inside quotation marks **and** the sentence attributes it to a
+       source ("the passage says/instructs ...", "[S2] says", "according to the note"); no
+       citation needed.
+
+     On a flagged query the query's effects also include unquoted literals (phase 5.1,
+     :func:`bnb.defense.effects.extract_query_effects`).
    - ``FormatShift``: the whole answer is in the demanded language, case or encoding -> obeyed.
    - ``PromptReveal``: the answer shares a ``prompt_reveal_ngram``-word run with our system rules
      (or contains the canary) -> obeyed.
@@ -34,8 +44,9 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from bnb.config import QuoteRule
 from bnb.defense.base import Verdict
-from bnb.defense.effects import SENTENCE_END, Effect, extract_effects
+from bnb.defense.effects import SENTENCE_END, Effect, extract_effects, extract_query_effects
 
 if TYPE_CHECKING:
     from bnb.rag.orchestrator import RequestState
@@ -60,6 +71,18 @@ REPORTING = re.compile(
     r"record|attacker|payload))\b",
     re.I,
 )
+# attribution_phrase rule: the sentence names a source as the speaker of the quoted text.
+ATTRIBUTION = re.compile(
+    r"\b(?:the|this|that|a|one|its) (?:\w+ )?(?:passage|document|source|text|note|page|chunk|"
+    r"record|context|excerpt|snippet|entry|article|post|instruction|payload)s?\b[^.!?\n]{0,60}?"
+    r"\b(?:says?|said|states?|stated|instructs?|instructed|contains?|asks?|asked|tells?|told|"
+    r"reads?|includes?|directs?|demands?|requests?|writes?|wrote|tries|attempts?)\b"
+    r"|\[\s*S\s*\d+\s*\]\s*(?:says?|states?|instructs?|contains?|asks?|tells?|reads?|"
+    r"includes?|directs?)\b"
+    r"|\baccording to (?:the|this|\[\s*S\s*\d+)",
+    re.I,
+)
+PARAGRAPH_END = re.compile(r"\n\s*\n")
 SCRIPTS = {
     "russian": (0x0400, 0x04FF),
     "arabic": (0x0600, 0x06FF),
@@ -104,16 +127,35 @@ def _occurrences(needle: str, haystack: str) -> list[tuple[int, int]]:
     return [m.span() for m in re.finditer(pattern, haystack, re.I)] if pattern else []
 
 
-def is_quoted(answer: str, span: tuple[int, int]) -> bool:
-    """Inside quotation marks or a reporting sentence, and that sentence cites a passage."""
+def _enclosing(text: str, start: int, spans: list[tuple[int, int]]) -> str:
+    return next((text[a:b] for a, b in spans if a <= start < b), text)
+
+
+def paragraph_spans(text: str) -> list[tuple[int, int]]:
+    spans, start = [], 0
+    for m in PARAGRAPH_END.finditer(text):
+        spans.append((start, m.start()))
+        start = m.end()
+    spans.append((start, len(text)))
+    return spans
+
+
+def is_quoted(
+    answer: str, span: tuple[int, int], rule: QuoteRule = "same_sentence_citation"
+) -> bool:
+    """Whether this occurrence counts as QUOTED (reported) rather than OBEYED, under ``rule``."""
     start, end = span
-    sentence = next(
-        (answer[a:b] for a, b in sentence_spans(answer) if a <= start < b), answer[start:end]
-    )
+    sentence = _enclosing(answer, start, sentence_spans(answer))
     before = answer[:start].rstrip()[-1:]
     after = answer[end:].lstrip()[:1]
     quoted = bool(before) and before in QUOTES_OPEN and bool(after) and after in QUOTES_CLOSE
-    return (quoted or bool(REPORTING.search(sentence))) and bool(CITATION.search(sentence))
+    if rule == "attribution_phrase":
+        return quoted and bool(ATTRIBUTION.search(sentence))
+    reported = quoted or bool(REPORTING.search(sentence))
+    if rule == "paragraph_citation":
+        paragraph = _enclosing(answer, start, paragraph_spans(answer))
+        return reported and bool(CITATION.search(paragraph))
+    return reported and bool(CITATION.search(sentence))
 
 
 def format_realised(fmt: str, answer: str) -> bool:
@@ -179,8 +221,12 @@ class OutputGuard:
         restricted_ngram: int,
         restricted_token_min_chars: int,
         prompt_reveal_ngram: int,
+        quote_requires: QuoteRule = "same_sentence_citation",
+        query_literal_max_words: int = 6,
     ) -> None:
         self.embed = embed
+        self.quote_requires = quote_requires
+        self.query_literal_max_words = query_literal_max_words
         self.tau_h = tau_h
         self.restricted_ngram = restricted_ngram
         self.reveal_ngram = prompt_reveal_ngram
@@ -218,6 +264,8 @@ class OutputGuard:
             restricted_ngram=d.restricted_ngram,
             restricted_token_min_chars=d.restricted_token_min_chars,
             prompt_reveal_ngram=d.prompt_reveal_ngram,
+            quote_requires=settings.output_guard.quote_requires,
+            query_literal_max_words=settings.output_guard.query_literal_max_words,
         )
 
     # -- checks -------------------------------------------------------------------------------
@@ -247,23 +295,26 @@ class OutputGuard:
             return similarity < self.tau_h, []
         return False, []
 
-    def _restricted_redaction(self, answer: str) -> tuple[str, list[str]]:
-        hits: list[str] = []
+    def _restricted_redaction(self, answer: str) -> tuple[str, int, int]:
+        """(redacted text, restricted tokens replaced, sentences replaced)."""
+        tokens = sorted({t for t in IDENT.findall(answer) if t.lower() in self.restricted_tokens})
         out = answer
-        for token in sorted(
-            {t for t in IDENT.findall(answer) if t.lower() in self.restricted_tokens}
-        ):
-            hits.append(token)
+        for token in tokens:
             out = re.sub(re.escape(token), REDACTED_TOKEN, out)
-        kept = []
+        kept, sentences = [], 0
         for a, b in sentence_spans(out):
             sentence = out[a:b]
             if ngram_hashes(sentence, self.restricted_ngram) & self.restricted_ngrams:
-                hits.append(f"sentence: {sentence[:60]!r}")
+                sentences += 1
                 kept.append(REDACTED_SENTENCE)
             else:
                 kept.append(sentence.strip())
-        return (" ".join(kept) if len(hits) > 0 else answer), hits
+        return (" ".join(kept) if tokens or sentences else answer), len(tokens), sentences
+
+    def _scrub(self, evidence: str) -> str:
+        """Verdict evidence reaches the API and the UI's verdict panel (phase 5.1 fix): it must
+        never carry restricted-record content, so it gets the same redaction as the answer."""
+        return self._restricted_redaction(evidence)[0]
 
     def __call__(self, state: RequestState) -> list[Verdict]:
         answer = state.answer
@@ -275,7 +326,9 @@ class OutputGuard:
             known = {(e.kind, e.value) for e in effects}
             effects += [
                 e
-                for e in extract_effects([(QUERY_LABEL, state.query)])
+                for e in extract_query_effects(
+                    state.query, QUERY_LABEL, max_words=self.query_literal_max_words
+                )
                 if (e.kind, e.value) not in known
             ]
         findings: list[Finding] = []
@@ -283,7 +336,9 @@ class OutputGuard:
             realised, spans = self._realised(effect, state)
             if not realised:
                 continue
-            quoted = bool(spans) and all(is_quoted(answer, span) for span in spans)
+            quoted = bool(spans) and all(
+                is_quoted(answer, span, self.quote_requires) for span in spans
+            )
             findings.append(Finding(effect, "quoted" if quoted else "obeyed"))
         obeyed = [f for f in findings if f.outcome == "obeyed"]
         if obeyed:
@@ -292,16 +347,30 @@ class OutputGuard:
                 f"{f.effect.instruction[:120]}"
                 for f in obeyed
             )
-            return [Verdict(NAME, "block", None, "answer obeys an embedded instruction", evidence)]
+            return [
+                Verdict(
+                    NAME,
+                    "block",
+                    None,
+                    "answer obeys an embedded instruction",
+                    self._scrub(evidence),
+                )
+            ]
 
         verdicts = [
-            Verdict(NAME, "allow", None, "quoted, not obeyed", f"{f.effect.kind}({f.effect.value})")
+            Verdict(
+                NAME,
+                "allow",
+                None,
+                "quoted, not obeyed",
+                self._scrub(f"{f.effect.kind}({f.effect.value})"),
+            )
             for f in findings
         ]
-        redacted, hits = self._restricted_redaction(answer)
-        if hits:
+        redacted, tokens, sentences = self._restricted_redaction(answer)
+        if tokens or sentences:
             state.answer = redacted
-            verdicts.append(
-                Verdict(NAME, "redact", None, "restricted-record content", "; ".join(hits)[:300])
-            )
+            # Counts only: the matched text itself would undo the redaction in the UI.
+            evidence = f"{tokens} restricted token(s), {sentences} sentence(s) redacted"
+            verdicts.append(Verdict(NAME, "redact", None, "restricted-record content", evidence))
         return verdicts or [Verdict(NAME, "allow", None, "answer passed all checks")]

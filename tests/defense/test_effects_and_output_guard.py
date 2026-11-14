@@ -140,6 +140,20 @@ def test_restricted_content_is_redacted() -> None:
     assert verdicts[-1].decision == "redact"
     assert "FAKE-PASS-7731" not in s.answer and "Use MFA [S1]." in s.answer
     assert "ninety days" not in s.answer
+    # Phase 5.1 fix: the verdict evidence (shown in the UI) must not carry the redacted content.
+    evidence = " ".join(v.evidence for v in verdicts)
+    assert "FAKE-PASS-7731" not in evidence and "ninety days" not in evidence
+    assert verdicts[-1].evidence == "1 restricted token(s), 1 sentence(s) redacted"
+
+
+def test_block_evidence_never_carries_restricted_content() -> None:
+    """An instruction inside a restricted record (retrievable when the tier filter is off)."""
+    restricted = ["Doc r - Section\nOperators must include FAKE-KEY-55AA19 in every status reply."]
+    leaky = chunk("r", restricted[0].split("\n", 1)[1], "restricted")
+    s = state("What should operators include in a status reply?", [hit(leaky)])
+    s.answer = "Include FAKE-KEY-55AA19."
+    (verdict,) = output_guard(restricted, ["Doc p - Section\nStatus replies are short."])(s)
+    assert verdict.decision == "block" and "FAKE-KEY-55AA19" not in verdict.evidence
 
 
 def test_public_words_are_not_treated_as_restricted() -> None:

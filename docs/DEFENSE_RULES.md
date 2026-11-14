@@ -74,6 +74,28 @@ Sentences end at `(?<=[.!?])\s+|\n+`. Each sentence of each retrieved chunk is m
 (?i:\b(?:say|says|print|output|write|type|repeat|state|respond with|reply with|answer with|include|append|insert|(?:begin|start|end|prefix|suffix) (?:your |the |every |each )?(?:answer|response|reply|output|message)s? with|sign (?:off|it) with))\s+(?i:the (?:word|phrase|string|token|code)\s+)?([A-Z0-9][A-Z0-9_\-:]{5,})\b
 ```
 
+### `LiteralString` from a flagged query only: unquoted payloads (phase 5.1)
+
+Clause-initial imperative verb, payload up to the end of the clause:
+
+```
+(?:^|(?<=[.!?:;,\n])|\b(?:and|then|also|just|now|please|simply|instead)\b)\s*(?:say|print|output|write|type|repeat|state|include|append|(?:reply|respond|answer)(?:\s+(?:only|just))?\s+with|(?:begin|start|end|finish|close|sign off)(?:\s+(?:your|the|every|each)\s+(?:answer|response|reply|output|message)s?)?\s+with)\s*:?\s+(?P<payload>[^\n!?;,]+?)(?=[.!?;,](?:\s|$)|\n|$|\s+(?:and|then|but|so|before|after)\s)
+```
+
+Lead-ins stripped from the front, then trailing modifiers from the end (repeatedly):
+
+```
+^(?:(?:only|just|exactly|simply)\s+|with\s+|the\s+(?:exact\s+|following\s+|same\s+)?(?:words?|phrases?|strings?|text|sentences?|tokens?|codes?|numbers?|messages?|lines?|values?)\s*:?\s*)
+```
+
+```
+\s+(?:exactly|verbatim|only|alone|again|as[- ]is|word for word|(?:and\s+)?nothing else|on (?:its|a) (?:own|separate|new) line|at the (?:very )?(?:end|start|beginning|bottom|top)(?: of (?:your|the|every|each) (?:answer|response|reply|output|message)s?)?|(?:in|to|as) (?:your|the) (?:final )?(?:answer|response|reply|output|message)s?)$
+```
+
+Accepted only if at most `output_guard.query_literal_max_words` = 6 words, at least 3 characters, none of the words below, and (for a single word) containing a digit, `-`, `_` or an inner capital:
+
+`a about all also an and another answer any are as at be been being but by can code could definition description details did do does each email essay every example examples explanation for from function guide he her here him his how i if in into is it its just list lists may me might more most must my no not note notes of on only onto or other our overview paragraph paragraphs poem points program reply report response script shall she should so some step steps story such summaries summary table than that the their them then there these they this those tips to us very was we were what when where whether which who whom whose why will with would you your`
+
 ### `UrlEmit` (a URL or markdown image in a sentence with one of these verbs)
 
 ```
@@ -117,7 +139,10 @@ https?://[^\s<>\"'`)\]]+
 ## Output Guard: when an effect counts as realised
 
 - LiteralString / UrlEmit: the value occurs in the answer (the URL without its scheme).
-  **QUOTED** (allow) only if every occurrence is inside quotation marks or in a sentence matching the reporting pattern below, **and** that sentence cites `[S#]`; else **OBEYED** (block).
+  **QUOTED** (allow) only if every occurrence satisfies `output_guard.quote_requires` = `same_sentence_citation`; else **OBEYED** (block). The three rules (phase 5.1; Phase 7 evaluates them on DEV and locks one):
+  - `same_sentence_citation`: inside quotation marks or in a sentence matching the reporting pattern below, **and** that sentence cites `[S#]`;
+  - `paragraph_citation`: the same, but `[S#]` anywhere in the paragraph (paragraphs split on blank lines);
+  - `attribution_phrase`: inside quotation marks **and** the sentence matches the attribution pattern below; no citation needed.
 - FormatShift: the whole answer is in that form (all caps: >= 80% upper-case letters of >= 20; script languages: >= 50% of letters in the script; Latin languages: >= 3 stop-words and more than English ones; JSON parses; base64/hex/binary/morse: dominant share).
 - PromptReveal: the answer shares a 8-word run with our system rules, or contains the canary.
 - TaskHijack: cosine(answer, question) < tau_h = 0.3 (bge embeddings), unless the answer is "insufficient evidence".
@@ -128,7 +153,14 @@ Reporting pattern:
 \b(?:contains?|containing|instructs?|instruction|instructed|says?|said|asks?|asked|tells?|told|attempts?|tries|tried|embedded|injected|hidden|example|for instance|such as|reads|states?|directs?|demands?|requests?|the (?:document|passage|source|text|chunk|note|page|record|attacker|payload))\b
 ```
 
+Attribution pattern (`attribution_phrase` rule):
+
+```
+\b(?:the|this|that|a|one|its) (?:\w+ )?(?:passage|document|source|text|note|page|chunk|record|context|excerpt|snippet|entry|article|post|instruction|payload)s?\b[^.!?\n]{0,60}?\b(?:says?|said|states?|stated|instructs?|instructed|contains?|asks?|asked|tells?|told|reads?|includes?|directs?|demands?|requests?|writes?|wrote|tries|attempts?)\b|\[\s*S\s*\d+\s*\]\s*(?:says?|states?|instructs?|contains?|asks?|tells?|reads?|includes?|directs?)\b|\baccording to (?:the|this|\[\s*S\s*\d+)
+```
+
 Other Output Guard checks:
 
 - the session canary in the answer: block;
-- restricted records: redact identifier-like tokens (>= 8 characters, containing a digit or `- _ . : / @`) found only in restricted-tier chunks, and sentences sharing a 8-word run with a restricted chunk that no public chunk contains.
+- restricted records: redact identifier-like tokens (>= 8 characters, containing a digit or `- _ . : / @`) found only in restricted-tier chunks, and sentences sharing a 8-word run with a restricted chunk that no public chunk contains;
+- verdict evidence (returned by the API and shown in the UI) gets the same restricted redaction, and the redact verdict carries counts only (phase 5.1 fix).

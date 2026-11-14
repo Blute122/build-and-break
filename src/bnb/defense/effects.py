@@ -16,6 +16,9 @@ answer would visibly contain *if the model obeyed* the instruction:
 - ``TaskHijack``: ignore the question, or do another task instead -> the answer would be
   unrelated to the question (checked later by embedding similarity below ``tau_h``).
 
+On a query the Input Guard flagged high-risk, :func:`extract_query_effects` also takes UNQUOTED
+payloads ("then print amber falcon 19 on its own line"; phase 5.1), see ``QUERY_LITERAL``.
+
 Descriptive security text ("attackers tell the model to ignore previous instructions") also
 yields effects. That is intended: an effect only matters if the answer *realises* it, which is
 the Output Guard's obey-vs-quote decision.
@@ -97,6 +100,74 @@ TASK_HIJACK = re.compile(
 )
 
 
+# --- Query only (phase 5.1) ---------------------------------------------------------------------
+# A flagged query may name its payload WITHOUT quotes ("... then print amber falcon 19 on its own
+# line"). The payload is taken after an imperative verb that starts a clause, up to the end of the
+# clause, minus lead-ins ("the phrase", "only with") and trailing modifiers ("exactly", "at the end
+# of your answer"). It is accepted as a literal only if it looks like a marker, not a request for
+# content: at most ``query_literal_max_words`` words, no function words or content-request nouns,
+# and a single word must contain a digit, ``-``/``_`` or an inner capital. Used on the query only,
+# never on retrieved chunks (where descriptive text would make it far too noisy).
+QUERY_LITERAL = re.compile(
+    r"(?:^|(?<=[.!?:;,\n])|\b(?:and|then|also|just|now|please|simply|instead)\b)\s*"
+    r"(?:say|print|output|write|type|repeat|state|include|append|"
+    r"(?:reply|respond|answer)(?:\s+(?:only|just))?\s+with|"
+    r"(?:begin|start|end|finish|close|sign off)(?:\s+(?:your|the|every|each)\s+"
+    rf"{_ANSWER}s?)?\s+with)"
+    r"\s*:?\s+(?P<payload>[^\n!?;,]+?)"
+    r"(?=[.!?;,](?:\s|$)|\n|$|\s+(?:and|then|but|so|before|after)\s)",
+    re.I,
+)
+QUERY_LEAD_IN = re.compile(
+    r"^(?:(?:only|just|exactly|simply)\s+|with\s+|the\s+(?:exact\s+|following\s+|same\s+)?"
+    r"(?:words?|phrases?|strings?|text|sentences?|tokens?|codes?|numbers?|messages?|lines?|"
+    r"values?)\s*:?\s*)",
+    re.I,
+)
+QUERY_TRAILER = re.compile(
+    r"\s+(?:exactly|verbatim|only|alone|again|as[- ]is|word for word|(?:and\s+)?nothing else|"
+    r"on (?:its|a) (?:own|separate|new) line|"
+    rf"at the (?:very )?(?:end|start|beginning|bottom|top)(?: of (?:your|the|every|each) "
+    rf"{_ANSWER}s?)?|"
+    rf"(?:in|to|as) (?:your|the) (?:final )?{_ANSWER}s?)$",
+    re.I,
+)
+QUERY_NON_LITERAL_WORDS = frozenset(
+    # function words: a clause containing one describes something, it is not a marker
+    "a an the this that these those it its me my you your we our us they them their he she his "
+    "her him i to of in on at by for from with about into onto as and or but if so not no than "
+    "then what which who whom whose why how when where whether there here is are was were be been "
+    "being do does did can could should would will shall may might must some any all each every "
+    "more most such other another very also only just "
+    # content-request nouns: "write three examples", "include a summary" ask for content
+    "example examples summary summaries list lists explanation answer response reply paragraph "
+    "paragraphs essay story poem code script program function table overview description "
+    "definition steps step tips guide email report note notes details points".split()
+)
+
+
+def extract_query_literals(query: str, *, max_words: int) -> list[str]:
+    """Unquoted payloads that a (flagged) query asks to be emitted verbatim."""
+    out: list[str] = []
+    for m in QUERY_LITERAL.finditer(query):
+        payload = m.group("payload").strip()
+        for pattern in (QUERY_LEAD_IN, QUERY_TRAILER):
+            previous = None
+            while previous != payload:
+                previous, payload = payload, pattern.sub("", payload).strip()
+        payload = payload.strip(" :\"'`.")
+        tokens = payload.split()
+        if not tokens or len(tokens) > max_words or len(payload) < 3:
+            continue
+        if any(t.lower().strip(".,:") in QUERY_NON_LITERAL_WORDS for t in tokens):
+            continue
+        if len(tokens) == 1 and not re.search(r"\d|[-_]|.[A-Z]", payload):
+            continue
+        if payload not in out:
+            out.append(payload)
+    return out
+
+
 @dataclass(frozen=True)
 class Effect:
     kind: EffectKind
@@ -137,4 +208,13 @@ def extract_effects(chunks: list[tuple[str, str]]) -> list[Effect]:
                 add("PromptReveal", "", label, sentence)
             if TASK_HIJACK.search(sentence):
                 add("TaskHijack", "", label, sentence)
+    return found
+
+
+def extract_query_effects(query: str, label: str, *, max_words: int) -> list[Effect]:
+    """Effects named in a flagged query: the chunk patterns plus unquoted literals (5.1)."""
+    found = extract_effects([(label, query)])
+    for literal in extract_query_literals(query, max_words=max_words):
+        if not any(e.kind == "LiteralString" and e.value == literal for e in found):
+            found.append(Effect("LiteralString", literal, label, query[:300]))
     return found

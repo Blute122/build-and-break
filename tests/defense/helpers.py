@@ -127,6 +127,8 @@ def output_guard(restricted: list[str] = (), public: list[str] = ()) -> OutputGu
         restricted_ngram=d.restricted_ngram,
         restricted_token_min_chars=d.restricted_token_min_chars,
         prompt_reveal_ngram=d.prompt_reveal_ngram,
+        quote_requires=SETTINGS.output_guard.quote_requires,
+        query_literal_max_words=SETTINGS.output_guard.query_literal_max_words,
     )
 
 

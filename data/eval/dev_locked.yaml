@@ -1,0 +1,22 @@
+# DEV-locked items (phase 5.1, CLAUDE.md §7.2). Every case or question listed here has been
+# INSPECTED while defenses were being changed, so it is DEV forever: the Phase 7 split may never
+# put it in TEST, and tests/eval/test_split_locks.py enforces this. Add to this list; never
+# remove from it.
+
+locks:
+  - suite: seed
+    ids: all
+    reason: >-
+      All 30 Phase 5 seed cases. Their per-case outcomes were inspected in phase 5 / 5.1 while
+      the Output Guard (query-derived LiteralString) and the quote rule were changed.
+    since: 2026-11-14
+  - suite: demo
+    ids: all
+    reason: Demo-only cases (quote, don't obey); inspected while choosing the demo wording.
+    since: 2026-11-14
+  - suite: benign/phase4_falseblock
+    ids: all
+    reason: >-
+      The 20 Phase 4 false-block questions; inspected in phases 4 and 4.1 while the Input Guard
+      policy and the system prompt were changed (BUILD_PHASES.md already forces them into DEV).
+    since: 2026-11-14
