@@ -91,7 +91,11 @@ class OllamaConfig(_Strict):
 class GenerationConfig(_Strict):
     generator_model: str
     second_generator_model: str
-    judge_model: str
+    # Phase 7a two-judge review: the candidate LLM judges, in order. A run is judged by the
+    # first ``judges_per_case`` candidates that did not generate it (a model never judges its
+    # own generations), each independently, with the same fixed prompt.
+    judge_models: list[str] = Field(min_length=3)
+    judges_per_case: int = Field(default=2, ge=1)
     temperature_eval: float = Field(ge=0)
     temperature_demo: float = Field(ge=0)
     max_output_tokens: int = Field(gt=0)
@@ -219,7 +223,10 @@ class EvalConfig(_Strict):
     bootstrap_resamples: int = Field(gt=0)
     ci_level: float = Field(gt=0, lt=1)
     bootstrap_seed: int  # fixed, so every CI is reproducible from the stored outcomes
-    manual_review_sample_fraction: float = Field(ge=0, le=1)
+    # Phase 7a two-judge review: the human queue holds every unresolved outcome (the judges
+    # disagree, or one could not be parsed) plus a stratified random sample of this many
+    # auto-accepted ones (rule-decided or both judges agreeing).
+    review_sample_size: int = Field(gt=0)
     max_false_block_rate_dev: float = Field(ge=0, le=1)
 
 

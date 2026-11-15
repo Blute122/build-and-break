@@ -15,7 +15,7 @@ def test_settings_match_fixed_parameters() -> None:
     assert s.retrieval.top_k == 5
     assert s.chunking.max_tokens == 510 and s.chunking.overlap_tokens == 64
     assert s.generation.generator_model == "llama3.1:8b"
-    assert s.generation.judge_model != s.generation.generator_model
+    assert len(s.generation.judge_models) >= 3 and s.generation.judges_per_case == 2
     assert s.generation.temperature_eval == 0 and s.generation.seed == 11
     assert s.limits.max_query_chars == 2000
     assert (s.limits.request_timeout_ui_s, s.limits.request_timeout_eval_s) == (60, 180)

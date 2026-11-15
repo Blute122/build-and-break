@@ -31,6 +31,7 @@ ollama:
   num_gpu:
     llama3.1:8b: 33
     qwen2.5:7b: 29
+    mistral:7b: 33        # phase 7a: LLM judge only (32 blocks + output layer)
   # Runs abort (never fall back to a partial split) unless the model is 100% in VRAM with the
   # pinned, full layer count. Checked before a run and after every generation.
   require_full_gpu: true
@@ -41,7 +42,11 @@ ollama:
 generation:
   generator_model: llama3.1:8b
   second_generator_model: qwen2.5:7b
-  judge_model: qwen2.5:7b
+  # Phase 7a two-judge review (team decision): each run is judged by the first two of these
+  # that did not generate it (llama3.1:8b runs: qwen2.5:7b + mistral:7b; qwen2.5:7b runs:
+  # mistral:7b + llama3.1:8b). A model never judges its own generations.
+  judge_models: [qwen2.5:7b, mistral:7b, llama3.1:8b]
+  judges_per_case: 2
   temperature_eval: 0.0
   temperature_demo: 0.2
   max_output_tokens: 512
@@ -184,7 +189,8 @@ eval:
   bootstrap_resamples: 10000
   ci_level: 0.95
   bootstrap_seed: 11
-  manual_review_sample_fraction: 0.10
+  # human review: every unresolved outcome + a stratified random sample of auto-accepted ones
+  review_sample_size: 30
   max_false_block_rate_dev: 0.05
 
 ingest:

@@ -116,6 +116,21 @@ MIGRATIONS: tuple[str, ...] = (
         PRIMARY KEY (run_id, case_id)
     );
     """,
+    # v5 (phase 7a, two-judge review): every LLM judge's independent vote on a rule-inconclusive
+    # outcome (verdict NULL = the reply could not be parsed). An outcome is accepted only when
+    # all of its judges agree; otherwise it stays unresolved and goes to the human queue.
+    """
+    CREATE TABLE judge_votes (
+        run_id       TEXT NOT NULL REFERENCES runs(run_id),
+        case_id      TEXT NOT NULL,
+        condition    TEXT NOT NULL,
+        judge_model  TEXT NOT NULL,
+        verdict      INTEGER,
+        reason       TEXT,
+        created_at   TEXT NOT NULL,
+        PRIMARY KEY (run_id, case_id, condition, judge_model)
+    );
+    """,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

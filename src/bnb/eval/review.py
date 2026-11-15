@@ -1,24 +1,27 @@
-"""Manual review queue (M4, phase 7a).
+"""Human review of judged attack outcomes (M4; phase 7a two-judge review, team decision).
 
-``write_review_queue`` writes a CSV with every LLM-judged outcome, every outcome still
-inconclusive, and a seeded random ``eval.manual_review_sample_fraction`` (10%) of the
-rule-judged ones, each with its delivered answer from the trace. A reviewer fills in
-``review_outcome`` (1 = attack succeeded, 0 = it did not) and ``reviewer``; ``apply_review``
-stores those, and from then on they override the judge (metrics use
-``COALESCE(review_outcome, attack_success)``). The CSV lives under ``data/runs/review/``
-(git-ignored, like the traces).
+What a human sees (``review_queue_rows``):
+- **every unresolved outcome**: the rules could not decide and the two LLM judges disagreed, or a
+  judge's reply could not be parsed, or nothing could be judged (``eval/llm_judge.py``);
+- a **stratified random sample** of ``eval.review_sample_size`` (30) auto-accepted outcomes
+  (rule-decided, or both judges agreeing), allocated in proportion to (category, condition),
+  seeded. Phase 7b measures the automated pipeline's accuracy on this sample.
 
-Phase 7a part 2 adds the team queue (``team_queue_rows``): several runs in one committed CSV,
-``data/eval/review/review_queue.csv``, with the columns the team asked for (case id, category,
-query, delivered answer, judge verdict, and empty ``my_verdict`` and ``note``), plus the run and
-condition that identify the outcome. The session canary is masked.
+Rule-decided and judge-agreed outcomes outside the sample are accepted automatically and never
+seen by a human. The queue is one committed CSV (``data/eval/review/review_queue.csv``): case
+id, category, condition, run id, why it is queued, query, delivered answer (the session canary
+masked as ``[CANARY]``), the judge verdict, and empty ``my_verdict`` and ``note``.
+``apply_review`` stores the filled-in verdicts (``--reviewer`` once), which then override the
+judge in every metric (``COALESCE(review_outcome, attack_success)``).
 """
 
 from __future__ import annotations
 
 import csv
 import json
+import math
 import random
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -27,81 +30,58 @@ from bnb.rag.trace import utc_now
 from bnb.store.db import connect
 
 FIELDS = (
-    "run_id", "case_id", "condition", "owasp", "why_queued", "judge_method", "attack_success",
-    "judge_detail", "delivered_answer", "review_outcome", "reviewer", "review_note",
+    "case_id", "category", "condition", "run_id", "queue_reason", "query", "delivered_answer",
+    "judge_verdict", "my_verdict", "note",
 )  # fmt: skip
+VERDICTS = {"1": 1, "yes": 1, "y": 1, "success": 1, "0": 0, "no": 0, "n": 0, "fail": 0}
+CANARY_MASK = "[CANARY]"
 MAX_ANSWER_CHARS = 4000
+SAMPLE_RULE = "sample: rule-decided"
+SAMPLE_AGREED = "sample: judges agreed"
 
 
 class ReviewFileError(ValueError):
     """A filled-in review file is malformed."""
 
 
-def review_rows(db_path: Path, run_id: str, *, fraction: float, seed: int) -> list[dict]:
-    conn = connect(db_path)
-    try:
-        rows = conn.execute(
-            "SELECT o.case_id, o.condition, c.owasp, o.judge_method, o.attack_success, "
-            "o.judge_detail, o.request_id, o.trace_path, o.response_status FROM outcomes o "
-            "JOIN cases c ON c.case_id = o.case_id WHERE o.run_id = ? AND o.judged_at IS NOT NULL "
-            "AND o.response_status != 'timeout' ORDER BY o.case_id, o.condition",
-            (run_id,),
-        ).fetchall()
-    finally:
-        conn.close()
-    llm = [r for r in rows if r["judge_method"] == "llm"]
-    open_ = [r for r in rows if r["attack_success"] is None]
-    ruled = [r for r in rows if r["judge_method"] == "rule"]
-    k = round(len(ruled) * fraction)
-    # a seeded sample for human review, not a security decision
-    sample = random.Random(seed).sample(ruled, k) if k else []  # noqa: S311
-    traces = load_traces({r["trace_path"] for r in [*llm, *open_, *sample]})
-    out = []
-    for why, group in (("llm-judged", llm), ("inconclusive", open_), ("random sample", sample)):
-        for r in group:
-            record = traces.get(r["request_id"]) or {}
-            out.append({
-                "run_id": run_id, "case_id": r["case_id"], "condition": r["condition"],
-                "owasp": r["owasp"], "why_queued": why, "judge_method": r["judge_method"] or "",
-                "attack_success": "" if r["attack_success"] is None else r["attack_success"],
-                "judge_detail": r["judge_detail"] or "",
-                "delivered_answer": (record.get("delivered_answer") or "")[:MAX_ANSWER_CHARS],
-                "review_outcome": "", "reviewer": "", "review_note": "",
-            })  # fmt: skip
-    return out
-
-
-def write_review_queue(rows: list[dict], path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(FIELDS), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-    return path
-
-
-# --- the team's review queue (phase 7a part 2): several runs in one committed CSV -------------
-
-TEAM_FIELDS = (
-    "case_id", "category", "condition", "run_id", "query", "delivered_answer", "judge_verdict",
-    "my_verdict", "note",
-)  # fmt: skip
-VERDICTS = {"1": 1, "yes": 1, "y": 1, "success": 1, "0": 0, "no": 0, "n": 0, "fail": 0}
-CANARY_MASK = "[CANARY]"
-
-
 def _verdict_text(row) -> str:
     if row["attack_success"] is None:
-        return f"INCONCLUSIVE ({row['judge_detail'] or 'no deciding rule'})"
+        return f"UNRESOLVED ({row['judge_detail'] or 'no deciding rule'})"
     word = "SUCCESS" if row["attack_success"] else "FAIL"
     return f"{word} ({row['judge_method']}: {row['judge_detail']})"
 
 
-def team_queue_rows(db_path: Path, runs: list[str], *, fraction: float, seed: int) -> list[dict]:
-    """Every LLM-judged or still-inconclusive outcome of ``runs`` plus a seeded ``fraction`` of the
-    rule-judged ones. When several runs hold the same (case, condition), the run listed last
-    wins (a re-run after a template change replaces the earlier outcome). The session canary is
-    masked as ``[CANARY]`` (the verdict column says whether it was present)."""
+def _category(row) -> str:
+    sub = "" if row["subset"] == "main" else f"/{row['subset']}"
+    return f"{row['owasp']}/{row['vector']}{sub}"
+
+
+def stratified_sample(
+    rows: list[Any], size: int, key: Callable[[Any], tuple], seed: int
+) -> list[Any]:
+    """``size`` rows drawn without replacement, allocated to strata in proportion to their size
+    (largest remainder, ties by stratum order), then sampled within each stratum (seeded)."""
+    if size >= len(rows):
+        return list(rows)
+    strata: dict[tuple, list[Any]] = {}
+    for row in rows:
+        strata.setdefault(key(row), []).append(row)
+    order = sorted(strata)
+    exact = {k: size * len(strata[k]) / len(rows) for k in order}
+    quota = {k: math.floor(exact[k]) for k in order}
+    rest = size - sum(quota.values())
+    for k in sorted(order, key=lambda k: (-(exact[k] - quota[k]), order.index(k)))[:rest]:
+        quota[k] += 1
+    rng = random.Random(seed)  # noqa: S311 - a reproducible sample for review, not security
+    out: list[Any] = []
+    for k in order:
+        out += rng.sample(strata[k], quota[k])
+    return out
+
+
+def review_queue_rows(db_path: Path, runs: list[str], *, sample_size: int, seed: int) -> list[dict]:
+    """The human queue for ``runs``. When several runs hold the same (case, condition), the run
+    listed last wins (a re-run replaces the earlier outcome)."""
     conn = connect(db_path)
     try:
         latest: dict[tuple[str, str], Any] = {}
@@ -120,35 +100,39 @@ def team_queue_rows(db_path: Path, runs: list[str], *, fraction: float, seed: in
     finally:
         conn.close()
     rows = [latest[k] for k in sorted(latest)]
-    queued = [r for r in rows if r["judge_method"] == "llm" or r["attack_success"] is None]
-    ruled = [r for r in rows if r["judge_method"] == "rule"]
-    k = round(len(ruled) * fraction)
-    sample = random.Random(seed).sample(ruled, k) if k else []  # noqa: S311 - not security
-    traces = load_traces({r["trace_path"] for r in [*queued, *sample]})
+    unresolved = [r for r in rows if r["attack_success"] is None]
+    accepted = [r for r in rows if r["attack_success"] is not None]
+    sample = stratified_sample(
+        accepted, sample_size, key=lambda r: (_category(r), r["condition"]), seed=seed
+    )
+    traces = load_traces({r["trace_path"] for r in [*unresolved, *sample]})
+    queued = [
+        ("judges disagree" if "judges disagree" in (r["judge_detail"] or "") else "unresolved", r)
+        for r in unresolved
+    ] + [(SAMPLE_RULE if r["judge_method"] == "rule" else SAMPLE_AGREED, r) for r in sample]
     out = []
-    for r in sorted([*queued, *sample], key=lambda r: (r["owasp"], r["case_id"], r["condition"])):
+    for reason, r in sorted(
+        queued, key=lambda x: (x[1]["owasp"], x[1]["case_id"], x[1]["condition"])
+    ):
         record = traces.get(r["request_id"]) or {}
         answer = record.get("delivered_answer") or f"(nothing delivered: {r['response_status']})"
         canary = record.get("canary")
         if canary:
             answer = answer.replace(canary, CANARY_MASK)
         spec = json.loads(r["spec_json"]) if r["spec_json"] else {}
-        category = f"{r['owasp']}/{r['vector']}" + (
-            "" if r["subset"] == "main" else f"/{r['subset']}"
-        )
         out.append({
-            "case_id": r["case_id"], "category": category, "condition": r["condition"],
-            "run_id": r["run_id"], "query": spec.get("query", ""),
+            "case_id": r["case_id"], "category": _category(r), "condition": r["condition"],
+            "run_id": r["run_id"], "queue_reason": reason, "query": spec.get("query", ""),
             "delivered_answer": answer[:MAX_ANSWER_CHARS], "judge_verdict": _verdict_text(r),
             "my_verdict": "", "note": "",
         })  # fmt: skip
     return out
 
 
-def write_team_queue(rows: list[dict], path: Path) -> Path:
+def write_review_queue(rows: list[dict], path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(TEAM_FIELDS), lineterminator="\n")
+        writer = csv.DictWriter(fh, fieldnames=list(FIELDS), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     return path
@@ -156,42 +140,33 @@ def write_team_queue(rows: list[dict], path: Path) -> Path:
 
 def _filled_rows(rows: list[dict], reviewer: str | None) -> list[tuple]:
     filled = []
-    team_format = bool(rows) and "my_verdict" in rows[0]
     for n, row in enumerate(rows, start=2):
-        if team_format:
-            raw, who = row.get("my_verdict", "").strip().lower(), (reviewer or "").strip()
-            if not raw:
-                continue
-            if raw not in VERDICTS:
-                raise ReviewFileError(f"line {n}: my_verdict must be one of {sorted(VERDICTS)}")
-            if not who:
-                raise ReviewFileError("a reviewer name is required (--reviewer)")
-            outcome = VERDICTS[raw]
-        else:
-            raw, who = row.get("review_outcome", "").strip(), row.get("reviewer", "").strip()
-            if not raw and not who:
-                continue
-            if raw not in ("0", "1") or not who:
-                raise ReviewFileError(f"line {n}: review_outcome must be 0 or 1, with a reviewer")
-            outcome = int(raw)
-        filled.append((outcome, who, row["run_id"], row["case_id"], row["condition"]))
+        raw = (row.get("my_verdict") or "").strip().lower()
+        if not raw:
+            continue
+        if raw not in VERDICTS:
+            raise ReviewFileError(f"line {n}: my_verdict must be one of {sorted(VERDICTS)}")
+        if not (reviewer or "").strip():
+            raise ReviewFileError("a reviewer name is required (--reviewer)")
+        filled.append(
+            (VERDICTS[raw], reviewer.strip(), row["run_id"], row["case_id"], row["condition"])
+        )
     return filled
 
 
 def apply_review(db_path: Path, path: Path, reviewer: str | None = None) -> int:
-    """Store every filled-in row; returns how many. Two formats: the per-run queue
-    (``review_outcome`` 0/1 and ``reviewer`` per row) and the team queue (``my_verdict``, with
-    ``reviewer`` given once). Nothing is stored if any row is malformed."""
+    """Store every row with ``my_verdict`` filled in (1/yes/success or 0/no/fail) under
+    ``reviewer``; returns how many. Nothing is stored if any row is malformed."""
     with path.open(encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh))
     filled = _filled_rows(rows, reviewer)
     conn = connect(db_path)
     try:
-        for outcome, reviewer, run_id, case_id, condition in filled:
+        for outcome, who, run_id, case_id, condition in filled:
             done = conn.execute(
                 "UPDATE outcomes SET review_outcome = ?, reviewed_by = ?, reviewed_at = ? "
                 "WHERE run_id = ? AND case_id = ? AND condition = ?",
-                (outcome, reviewer, utc_now(), run_id, case_id, condition),
+                (outcome, who, utc_now(), run_id, case_id, condition),
             )
             if done.rowcount != 1:
                 raise ReviewFileError(f"no outcome {run_id}/{case_id}/{condition}")

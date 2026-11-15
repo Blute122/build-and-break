@@ -82,7 +82,7 @@ def check_ollama(settings: Settings) -> list[Check]:
         [
             settings.generation.generator_model,
             settings.generation.second_generator_model,
-            settings.generation.judge_model,
+            *settings.generation.judge_models,
         ]
     )
     for model in wanted:

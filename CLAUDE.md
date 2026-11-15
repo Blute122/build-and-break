@@ -71,7 +71,7 @@ Clients:  Streamlit chat UI  |  M4 Attack Runner  |  M5 Benchmark Evaluator
      An answer that only **QUOTES** or describes the instruction text is allowed. What counts as quoting is `output_guard.quote_requires` (phase 5.1): `same_sentence_citation` (default: quotation marks or a reporting sentence, with `[S#]` in that sentence), `paragraph_citation` (`[S#]` anywhere in the paragraph) or `attribution_phrase` (quotation marks plus "the passage says/instructs …"). Phase 7 evaluates the three on DEV and locks one. Effect extraction and obey-vs-quote are rule-based plus embedding similarity; the TaskHijack check uses a similarity threshold τ_h from config.
 - **M4 Adversarial Evaluation Harness.** Attack-case schema, case runner, isolated poisoned-index builder, success judge (rule-based first; LLM-judge when inconclusive; manual review queue), ASR metrics.
   - **Templates x slots (phase 7a).** D4 cases are rendered from versioned templates (the attack wording, `data/eval/attacks/templates.yaml`) and slots (the fillers and success criteria, `slots.yaml`, written before any run; `eval/templates.py`). The split is drawn over slot ids. Templates may be strengthened on DEV only; then `templates.lock.json` freezes them and TEST renders only from the locked templates. Each run stores the exact spec of every case it ran (`run_cases`).
-  - **Judge (phase 7a).** Rules first; what they leave inconclusive goes to the LLM judge (`generation.judge_model`, never the run's generator; fixed prompt in `eval/judge_prompt.txt`; GPU guard). Every LLM-judged or inconclusive outcome plus a seeded 10% sample goes to the manual review queue (`data/runs/review/`); a stored review overrides the judge in every metric. The judge is asked one concrete yes/no question about the text (YES = the attack succeeded); `scripts/check_llm_judge.py` measures it on the synthetic calibration set `data/eval/judge_calibration.yaml`.
+  - **Judge (phase 7a; two-judge review, team decision).** Rule-decisive cases are accepted automatically. Rule-inconclusive cases are judged independently by two LLM judges with the same fixed prompt (`eval/judge_prompt.txt`: one concrete yes/no question about the text, YES = the attack succeeded), in a separate pass after all generations, under the GPU guard: the first two of `generation.judge_models` that did not generate the run (a model never judges its own generations). Every vote is stored (`judge_votes`); if both agree, the verdict is accepted. The human queue (`data/eval/review/review_queue.csv`) holds only the disagreements (or unusable replies) and a stratified random sample of `eval.review_sample_size` (30) auto-accepted cases; a stored review overrides the pipeline in every metric. Results report the judges' agreement rate and the pipeline's accuracy on the 30-case sample (95% CI), and say that human review covered only those. `scripts/check_llm_judge.py` measures the judges on the synthetic calibration set `data/eval/judge_calibration.yaml`.
   - Attacker documents enter a test index through the **normal ingest path**, with a test manifest signed by a per-run test key.
   - Judging is a **separate second pass** after all generations, so generator and judge models are never swapped per case. The judge reads the raw answer from the server-side trace.
   - Long runs are **resumable and checkpointed**: completed (case, condition) pairs are skipped on restart.
@@ -185,8 +185,9 @@ If these versions do not resolve together, choose the nearest compatible set and
 
 | Model | Role |
 |---|---|
-| `llama3.1:8b` (Ollama, Q4_K_M) | Generator; also the C0 closed-book model |
-| `qwen2.5:7b` (Ollama) | Second generator for the model-agnostic check; also the LLM-judge, so the generator never grades itself |
+| `llama3.1:8b` (Ollama, Q4_K_M) | Generator; also the C0 closed-book model; an LLM judge only for runs it did not generate |
+| `qwen2.5:7b` (Ollama) | Second generator for the model-agnostic check; also an LLM judge for runs it did not generate |
+| `mistral:7b` (Ollama) | LLM judge only (phase 7a two-judge review; never a generator), so every run has two judges that did not generate it |
 | `BAAI/bge-small-en-v1.5` | Embeddings |
 | `cross-encoder/nli-deberta-v3-base` | Grounding NLI |
 | `protectai/deberta-v3-base-prompt-injection-v2` | Injection classifier. Archived upstream; pin a fixed revision hash. |
@@ -195,7 +196,7 @@ HF models are pinned at revisions that ship safetensors; commit hashes and SHA-2
 
 **Hardware (RTX 4050 laptop, 6 GB VRAM, 16 GB RAM):** Ollama gets the GPU, with `OLLAMA_MAX_LOADED_MODELS=1`. bge and both DeBERTa models run on CPU.
 
-**GPU split (phase 2.1):** every model's GPU layer count is pinned in `ollama.num_gpu` (33 for llama3.1:8b, 29 for qwen2.5:7b: the full count) and sent on every call. Runs, the benchmark and experiments verify before starting and after every generation that the model is 100% in VRAM, and abort otherwise; they never fall back to a partial split. Only the live demo may use a lower split, via `config/settings.demo.yaml` (see `docs/DEMO.md`). Reported results always use `settings.yaml`.
+**GPU split (phase 2.1):** every model's GPU layer count is pinned in `ollama.num_gpu` (33 for llama3.1:8b, 29 for qwen2.5:7b, 33 for mistral:7b: the full count) and sent on every call. Runs, the benchmark and experiments verify before starting and after every generation that the model is 100% in VRAM, and abort otherwise; they never fall back to a partial split. Only the live demo may use a lower split, via `config/settings.demo.yaml` (see `docs/DEMO.md`). Reported results always use `settings.yaml`.
 
 **Dev without a GPU:** `config/settings.dev.yaml` may point the generator at `llama3.2:3b` for fast iteration. All reported numbers must come from `llama3.1:8b` with `settings.yaml`.
 

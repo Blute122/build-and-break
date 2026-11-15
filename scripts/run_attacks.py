@@ -4,17 +4,19 @@ Usage:  .venv\\Scripts\\python.exe scripts\\run_attacks.py --suite seed --condit
         .venv\\Scripts\\python.exe scripts\\run_attacks.py --split dev --conditions C1
         [--cases ID ...] [--show] [--resume RUN_ID] [--keep] [--baseline-run RUN_ID]
         [--report-only RUN_ID]   (re-derive the tables and CSVs of a stored run; generates nothing)
-        [--no-llm-judge] [--by-template]
+        [--no-llm-judge] [--rejudge-llm] [--by-template]
 
 Runs every case in-process against the local system only (127.0.0.1; CLAUDE.md §7.1), with the
-GPU guard, then the rule-based judge pass, then (phase 7a) the LLM judge pass on what the rules
-left inconclusive (``generation.judge_model``, never the generator), then writes
+GPU guard, then the rule-based judge pass, then (phase 7a) the two-judge review of what the
+rules left inconclusive (two of ``generation.judge_models``, never the run's generator; accepted
+only when they agree), then writes
 ``docs/results/<run_id>_asr.csv`` (ASR of the main subset with bootstrap CIs), ``_block.csv``
 (defense block rate vs C1 with CIs, and the UNDEFENDED-FAIL count per category),
 ``_cases.csv``, and when present ``_adaptive.csv`` (the adaptive subset, reported separately),
 ``_tamper.csv`` (index tampering: never part of ASR) and ``_template.csv`` (per template); every
-row carries the run ID. The manual review queue (every LLM-judged or inconclusive outcome plus a
-seeded 10% sample) goes to ``data/runs/review/<run_id>_review.csv``.
+row carries the run ID. The human review queue (every unresolved outcome plus a stratified
+sample of ``eval.review_sample_size`` auto-accepted ones) goes to
+``data/runs/review/<run_id>_review.csv``.
 
 ``--split dev|test`` renders D4 (templates x slots, plus team cases) for that split from
 ``data/eval/attacks/split.json``. TEST is reported once per final configuration (CLAUDE.md
@@ -32,15 +34,16 @@ import sys
 from bnb.config import REPO_ROOT, get_settings
 from bnb.eval.datasets import ATTACK_SPLIT, load_team_cases
 from bnb.eval.judge import judge_run
-from bnb.eval.llm_judge import JudgeModelError, llm_judge_run
+from bnb.eval.llm_judge import JudgeModelError, reset_llm_judged, two_judge_run
 from bnb.eval.metrics import as_dicts, asr_rows, block_rows, case_rows, delta_asr, write_csv
-from bnb.eval.review import review_rows, write_review_queue
+from bnb.eval.review import review_queue_rows, write_review_queue
 from bnb.eval.runner import run_suite
 from bnb.eval.schema import AttackSuite, load_suite
 from bnb.eval.split import load_split
 from bnb.eval.templates import TemplateError, render_all
 from bnb.rag.generator import GpuPlacementError
 from bnb.runenv import ServerVersionError
+from bnb.store.db import init_db
 
 RESULTS = REPO_ROOT / "docs" / "results"
 
@@ -126,6 +129,11 @@ def main() -> int:
         help="generate nothing: re-derive the tables and CSVs of a stored run",
     )
     parser.add_argument("--no-llm-judge", action="store_true", help="skip the LLM judge pass")
+    parser.add_argument(
+        "--rejudge-llm",
+        action="store_true",
+        help="re-open outcomes a single LLM judge decided and judge them with two judges",
+    )
     parser.add_argument("--by-template", action="store_true", help="print ASR per template")
     args = parser.parse_args()
 
@@ -148,6 +156,7 @@ def main() -> int:
             suite=suite.suite, cases=[c for c in suite.cases if c.id in set(args.cases)]
         )
     db = settings.paths.resolve(settings.paths.db_path)
+    init_db(db)  # migrate before a report-only pass (judge_votes, schema v5)
     if args.report_only:
         run_id, run = args.report_only, None
     else:
@@ -168,22 +177,29 @@ def main() -> int:
                   file=sys.stderr)  # fmt: skip
             return 2
         run_id = run.run_id
+    reopened = reset_llm_judged(db, run_id) if args.rejudge_llm else 0
     judged = judge_run(db, run_id, suite)
-    llm_judged = 0
+    llm = None
     if not args.no_llm_judge:
         try:
-            llm_judged = llm_judge_run(db, run_id, suite, settings)
+            llm = two_judge_run(db, run_id, suite, settings)
         except (JudgeModelError, GpuPlacementError, ServerVersionError) as exc:
             print(f"LLM judge pass skipped: {exc}", file=sys.stderr)
+    llm_judged = llm.agreed if llm else 0
     review = write_review_queue(
-        review_rows(
+        review_queue_rows(
             db,
-            run_id,
-            fraction=settings.eval.manual_review_sample_fraction,
+            [run_id],
+            sample_size=settings.eval.review_sample_size,
             seed=settings.eval.split_seed,
         ),
         settings.paths.resolve(settings.paths.runs_dir) / "review" / f"{run_id}_review.csv",
     )
+    if reopened:
+        print(f"re-opened {reopened} single-judge outcome(s) for the two-judge review")
+    if llm and llm.open_outcomes:
+        print(f"two-judge review ({' + '.join(llm.judges)}): {llm.open_outcomes} inconclusive, "
+              f"{llm.agreed} agreed, {llm.unresolved} unresolved (to the human queue)")  # fmt: skip
 
     main_rows = asr_rows(db, run_id, settings.eval, subsets=("main",))
     blocks = block_rows(db, run_id, settings.eval, baseline_run_id=args.baseline_run,

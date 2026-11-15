@@ -71,9 +71,10 @@ def generate(gen: OllamaGenerator):
 
 def test_config_pins_the_full_layer_count_for_every_model() -> None:
     s = get_settings()
-    assert s.ollama.num_gpu == {"llama3.1:8b": 33, "qwen2.5:7b": 29}
+    assert s.ollama.num_gpu == {"llama3.1:8b": 33, "qwen2.5:7b": 29, "mistral:7b": 33}
     assert s.ollama.require_full_gpu is True
-    for model in (s.generation.generator_model, s.generation.second_generator_model):
+    models = (s.generation.generator_model, s.generation.second_generator_model)
+    for model in (*models, *s.generation.judge_models):  # judges too (phase 7a)
         assert model in s.ollama.num_gpu
 
 
@@ -150,4 +151,4 @@ def test_orchestrator_lets_the_abort_propagate_instead_of_recording_an_outcome(
 
 def test_unpinned_model_is_refused() -> None:
     with pytest.raises(GpuPlacementError, match="no pinned"):
-        OllamaGenerator.from_settings(get_settings(), model="mistral:7b")
+        OllamaGenerator.from_settings(get_settings(), model="phi3:mini")
