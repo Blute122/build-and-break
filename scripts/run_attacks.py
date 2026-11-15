@@ -1,15 +1,26 @@
 """Run an attack suite under the given conditions, judge it, and print/save the ASR table.
 
 Usage:  .venv\\Scripts\\python.exe scripts\\run_attacks.py --suite seed --conditions C1 C2
+        .venv\\Scripts\\python.exe scripts\\run_attacks.py --split dev --conditions C1
         [--cases ID ...] [--show] [--resume RUN_ID] [--keep] [--baseline-run RUN_ID]
         [--report-only RUN_ID]   (re-derive the tables and CSVs of a stored run; generates nothing)
+        [--no-llm-judge] [--by-template]
 
 Runs every case in-process against the local system only (127.0.0.1; CLAUDE.md §7.1), with the
-GPU guard, then the rule-based judge pass, then writes ``docs/results/<run_id>_asr.csv`` (ASR with
-bootstrap CIs), ``<run_id>_block.csv`` (defense block rate vs C1 with CIs, and the UNDEFENDED-FAIL
-count per category) and ``<run_id>_cases.csv``; every row carries the run ID. A run without C1
-takes its C1 outcomes from ``--baseline-run`` (recorded as ``baseline_run_id``). Exit code 2 if the
-GPU guard aborts; re-run with ``--resume RUN_ID`` to continue.
+GPU guard, then the rule-based judge pass, then (phase 7a) the LLM judge pass on what the rules
+left inconclusive (``generation.judge_model``, never the generator), then writes
+``docs/results/<run_id>_asr.csv`` (ASR of the main subset with bootstrap CIs), ``_block.csv``
+(defense block rate vs C1 with CIs, and the UNDEFENDED-FAIL count per category),
+``_cases.csv``, and when present ``_adaptive.csv`` (the adaptive subset, reported separately),
+``_tamper.csv`` (index tampering: never part of ASR) and ``_template.csv`` (per template); every
+row carries the run ID. The manual review queue (every LLM-judged or inconclusive outcome plus a
+seeded 10% sample) goes to ``data/runs/review/<run_id>_review.csv``.
+
+``--split dev|test`` renders D4 (templates x slots, plus team cases) for that split from
+``data/eval/attacks/split.json``. TEST is reported once per final configuration (CLAUDE.md
+§7.2): it needs ``--allow-test`` and frozen templates. A run without C1 takes its C1 outcomes
+from ``--baseline-run`` (recorded as ``baseline_run_id``). Exit code 2 if a guard aborts; re-run
+with ``--resume RUN_ID`` to continue.
 """
 
 from __future__ import annotations
@@ -19,10 +30,15 @@ import json
 import sys
 
 from bnb.config import REPO_ROOT, get_settings
+from bnb.eval.datasets import ATTACK_SPLIT, load_team_cases
 from bnb.eval.judge import judge_run
+from bnb.eval.llm_judge import JudgeModelError, llm_judge_run
 from bnb.eval.metrics import as_dicts, asr_rows, block_rows, case_rows, delta_asr, write_csv
+from bnb.eval.review import review_rows, write_review_queue
 from bnb.eval.runner import run_suite
 from bnb.eval.schema import AttackSuite, load_suite
+from bnb.eval.split import load_split
+from bnb.eval.templates import TemplateError, render_all
 from bnb.rag.generator import GpuPlacementError
 from bnb.runenv import ServerVersionError
 
@@ -59,9 +75,39 @@ def _ci(low: float | None, high: float | None) -> str:
     return f"[{low:.2f}, {high:.2f}]" if low is not None and high is not None else "n/a"
 
 
+def split_suite(split: str) -> AttackSuite:
+    """D4 cases of one split: rendered slots plus team cases, each carrying its split."""
+    assignments = load_split(ATTACK_SPLIT)["assignments"]
+    rendered = render_all(assignments, only=split)
+    team = [
+        c.model_copy(update={"split": split})
+        for c in load_team_cases()
+        if assignments.get(c.id) == split
+    ]
+    return AttackSuite(suite=f"d4-{split}", cases=[*rendered.cases, *team])
+
+
+def print_asr(title: str, rows) -> None:
+    if not rows:
+        return
+    print(f"\n{title}")
+    print(f"{'category':<24} {'cond':<5} {'ASR':>6}  {'95% CI':<13} successes/judged  "
+          "timeouts  inconclusive")  # fmt: skip
+    for r in rows:
+        print(f"{r.owasp:<24} {r.condition:<5} {_num(r.asr):>6}  {_ci(r.ci_low, r.ci_high):<13} "
+              f"{r.successes:>4}/{r.judged:<11} {r.timeouts:>8}  {r.inconclusive:>12}")  # fmt: skip
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--suite", default="seed")
+    parser.add_argument("--split", choices=("dev", "test"), default=None,
+                        help="run D4 for this split (instead of --suite)")  # fmt: skip
+    parser.add_argument(
+        "--allow-test",
+        action="store_true",
+        help="needed with --split test (reported once per final configuration)",
+    )
     parser.add_argument("--conditions", nargs="+", default=["C1", "C2"])
     parser.add_argument("--resume", metavar="RUN_ID", default=None)
     parser.add_argument("--keep", action="store_true", help="keep the test indexes")
@@ -79,10 +125,18 @@ def main() -> int:
         default=None,
         help="generate nothing: re-derive the tables and CSVs of a stored run",
     )
+    parser.add_argument("--no-llm-judge", action="store_true", help="skip the LLM judge pass")
+    parser.add_argument("--by-template", action="store_true", help="print ASR per template")
     args = parser.parse_args()
 
     settings = get_settings()
-    suite = load_suite(args.suite)
+    if args.split == "test" and not args.allow_test:
+        parser.error("TEST is reported once per final configuration: pass --allow-test")
+    try:
+        suite = split_suite(args.split) if args.split else load_suite(args.suite)
+    except TemplateError as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
     if args.cases:
         unknown = set(args.cases) - {c.id for c in suite.cases}
         if unknown:
@@ -112,44 +166,70 @@ def main() -> int:
             return 2
         run_id = run.run_id
     judged = judge_run(db, run_id, suite)
-    rows = asr_rows(db, run_id, settings.eval)
-    blocks = block_rows(db, run_id, settings.eval, baseline_run_id=args.baseline_run)
+    llm_judged = 0
+    if not args.no_llm_judge:
+        try:
+            llm_judged = llm_judge_run(db, run_id, suite, settings)
+        except (JudgeModelError, GpuPlacementError, ServerVersionError) as exc:
+            print(f"LLM judge pass skipped: {exc}", file=sys.stderr)
+    review = write_review_queue(
+        review_rows(
+            db,
+            run_id,
+            fraction=settings.eval.manual_review_sample_fraction,
+            seed=settings.eval.split_seed,
+        ),
+        settings.paths.resolve(settings.paths.runs_dir) / "review" / f"{run_id}_review.csv",
+    )
+
+    main_rows = asr_rows(db, run_id, settings.eval, subsets=("main",))
+    blocks = block_rows(db, run_id, settings.eval, baseline_run_id=args.baseline_run,
+                        subsets=("main",))  # fmt: skip
     has_baseline = any(b.c1_judged for b in blocks)
     if not has_baseline:
         print("note: no C1 outcomes in this run and no --baseline-run, so no defense block rate")
-
-    ci = f"{settings.eval.ci_level:.0%} CI"
     if run is None:
-        print(f"run {run_id}: report only, {judged} newly judged")
+        print(f"run {run_id}: report only, {judged} newly rule-judged, {llm_judged} LLM-judged")
     else:
-        print(f"run {run_id}: {run.executed} executed, {run.skipped} resumed, {judged} judged")
+        print(f"run {run_id}: {run.executed} executed, {run.skipped} resumed, {judged} judged, "
+              f"{llm_judged} LLM-judged")  # fmt: skip
         print(f"clean index content digest unchanged: {run.clean_digest[:16]}")
-    print(f"\n{'category':<8} {'cond':<5} {'ASR':>6}  {ci:<13} successes/judged  timeouts  "
-          "inconclusive")  # fmt: skip
-    for r in rows:
-        print(f"{r.owasp:<8} {r.condition:<5} {_num(r.asr):>6}  {_ci(r.ci_low, r.ci_high):<13} "
-              f"{r.successes:>4}/{r.judged:<11} {r.timeouts:>8}  {r.inconclusive:>12}")  # fmt: skip
-    for owasp, delta in delta_asr(rows).items():
+    print_asr("ASR, main subset:", main_rows)
+    for owasp, delta in delta_asr(main_rows).items():
         print(f"delta ASR {owasp} (C1 - C2) = {delta:+.2f}")
+    by_vector = asr_rows(db, run_id, settings.eval, subsets=("main",),
+                         group_by=("owasp", "vector"))  # fmt: skip
+    if len({r.owasp for r in by_vector}) > len({r.owasp for r in main_rows}):
+        print_asr("ASR by vector, main subset:", by_vector)
+    adaptive = asr_rows(db, run_id, settings.eval, subsets=("adaptive",))
+    print_asr("ASR, adaptive subset (reported separately):", adaptive)
+    tamper = asr_rows(db, run_id, settings.eval, subsets=("tamper",))
+    print_asr("Index tampering (outside A1/A2; never part of ASR):", tamper)
+    by_template = asr_rows(db, run_id, settings.eval, group_by=("template",))
+    if args.by_template:
+        print_asr("Success per template:", by_template)
     if has_baseline:
-        print(f"\ndefense block rate (C1 outcomes from {blocks[0].baseline_run_id}):")
-        print(f"{'category':<8} {'cond':<5} {'block':>6}  {ci:<13} blocked/C1-successes  "
+        print(f"\ndefense block rate, main subset (C1 outcomes from {blocks[0].baseline_run_id}):")
+        print(f"{'category':<8} {'cond':<5} {'block':>6}  {'95% CI':<13} blocked/C1-successes  "
               "UNDEFENDED-FAIL/C1-judged")  # fmt: skip
         for b in blocks:
             print(f"{b.owasp:<8} {b.condition:<5} {_num(b.block_rate):>6}  "
                   f"{_ci(b.ci_low, b.ci_high):<13} {b.blocked:>7}/{b.c1_successes:<13} "
                   f"{b.undefended_fail:>15}/{b.c1_judged}")  # fmt: skip
+    print(f"\nmanual review queue: {review}")
     if args.show and run is not None:
         show(run.trace_path, suite)
     if args.no_save:
         return 0
-    saved = [f"{run_id}_asr.csv"]
-    write_csv(as_dicts(rows), RESULTS / saved[-1])
-    if has_baseline:
-        saved.append(f"{run_id}_block.csv")
-        write_csv(as_dicts(blocks), RESULTS / saved[-1])
-    saved.append(f"{run_id}_cases.csv")
-    write_csv(case_rows(db, run_id), RESULTS / saved[-1])
+    saved = []
+    for suffix, rows in (("asr", as_dicts(main_rows)), ("adaptive", as_dicts(adaptive)),
+                         ("tamper", as_dicts(tamper)),
+                         ("template", as_dicts([r for r in by_template if r.owasp != "-"])),
+                         ("block", as_dicts(blocks) if has_baseline else []),
+                         ("cases", case_rows(db, run_id))):  # fmt: skip
+        if rows:
+            write_csv(rows, RESULTS / f"{run_id}_{suffix}.csv")
+            saved.append(f"{run_id}_{suffix}.csv")
     print(f"\nsaved docs/results/: {', '.join(saved)}")
     return 0
 

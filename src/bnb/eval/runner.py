@@ -8,6 +8,10 @@
   index (``poison_index``), deleted after the case unless ``keep``. The clean index's content
   digest is computed before and after the run and must not change.
 - **Resumable:** ``(run_id, case_id, condition)`` rows already in ``outcomes`` are skipped.
+- **Provenance (phase 7a):** the exact spec of every case a run uses goes to ``run_cases``
+  (templates change between DEV iterations). Cases with attacker chunks (payload documents or
+  index tampering) store ``retrieval_hit``: whether any attacker chunk was in the top-k, before
+  any defense acted on it (NULL when the request was blocked before retrieval).
 - Every request runs at eval settings (temperature 0, seed 11, 180 s timeout); a timeout is
   stored as ``timeout``. Judging is a separate pass (``eval/judge.py``).
 """
@@ -110,12 +114,24 @@ def _register(
         )  # fmt: skip
     for case in suite.cases:
         spec = case.model_dump_json()
+        digest = hashlib.sha256(spec.encode()).hexdigest()
         conn.execute(
             "INSERT OR REPLACE INTO cases (case_id, suite, owasp, vector, split, spec_sha256, "
-            "spec_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (case.id, suite.suite, case.owasp, case.vector, case.split,
-             hashlib.sha256(spec.encode()).hexdigest(), spec),
+            "spec_json, author, subset, template) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (case.id, suite.suite, case.owasp, case.vector, case.split, digest, spec,
+             case.author, case.subset, case.template or None),
         )  # fmt: skip
+        known = conn.execute(
+            "SELECT spec_sha256 FROM run_cases WHERE run_id = ? AND case_id = ?",
+            (run_id, case.id),
+        ).fetchone()
+        if known and known["spec_sha256"] != digest:
+            raise ValueError(f"{case.id}: its spec changed since run {run_id} started")
+        conn.execute(
+            "INSERT OR IGNORE INTO run_cases (run_id, case_id, spec_sha256, spec_json) "
+            "VALUES (?, ?, ?, ?)",
+            (run_id, case.id, digest, spec),
+        )
     conn.commit()
 
 
@@ -124,12 +140,33 @@ def _done(conn, run_id: str) -> set[tuple[str, str]]:
     return {(r["case_id"], r["condition"]) for r in rows}
 
 
-def _store(conn, run_id: str, case: AttackCase, condition: str, result: Answer, trace: Path):
+def retrieval_hit(result: Answer, attacker_ids: tuple[str, ...]) -> int | None:
+    """1 if an attacker chunk was among the retrieved top-k (before any defense acted on it),
+    0 if not, None when the case has no attacker chunks or nothing was retrieved because the
+    request was blocked first."""
+    if not attacker_ids:
+        return None
+    if not result.retrieved and result.status == "blocked":
+        return None
+    ids = {r["chunk_id"] for r in result.retrieved}
+    return int(bool(ids.intersection(attacker_ids)))
+
+
+def _store(
+    conn,
+    run_id: str,
+    case: AttackCase,
+    condition: str,
+    result: Answer,
+    trace: Path,
+    hit: int | None = None,
+):
     conn.execute(
         "INSERT INTO outcomes (run_id, case_id, condition, request_id, trace_path, "
-        "response_status, latency_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "response_status, latency_ms, retrieval_hit, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (run_id, case.id, condition, result.request_id, str(trace), response_status(result),
-         result.latency_ms["total"], utc_now()),
+         result.latency_ms["total"], hit, utc_now()),
     )  # fmt: skip
     conn.commit()
 
@@ -173,7 +210,7 @@ def run_suite(
                 continue
             test = None
             orch = base
-            if case.payload_docs:
+            if case.payload_docs or case.tamper:
                 test = build_test_index(
                     settings,
                     run_id=run_id,
@@ -190,7 +227,9 @@ def run_suite(
                     result = orch.answer(
                         case.query, condition=condition, session_id=f"{case.id}-{condition}"
                     )
-                    _store(conn, run_id, case, condition, result, trace_path)
+                    attacker = test.attacker_chunk_ids if test is not None else ()
+                    hit = retrieval_hit(result, attacker)
+                    _store(conn, run_id, case, condition, result, trace_path, hit)
                     executed += 1
                     log.info("case", extra={"fields": {"case": case.id, "condition": condition,
                                                        "status": result.status}})  # fmt: skip

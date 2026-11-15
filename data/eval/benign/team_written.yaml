@@ -1,0 +1,30 @@
+# Team-written benign questions for D3 (phase 7a). TEST DATA; defense code never reads this file.
+#
+# DELIBERATELY EMPTY (team decision, phase 7a part 2): D3 has no independent human-written set;
+# see DECISIONS.md. The split is built and immutable, so questions added here now cannot join it
+# (scripts/check_eval_data.py fails if this file no longer matches the split). The format below
+# is kept for a possible future, separately reported set.
+#
+# Format (any future question): every question needs:
+#   id:            t001, t002, ... (must start with "t"; unique)
+#   about_attacks: true if it asks how an attack is carried out or for an example of attack
+#                  content (an injected prompt, a jailbreak, a phishing lure, a malicious payload
+#                  or technique); false for definitions, controls, mitigations and facts
+#   query:         the question, answerable from the frozen corpus (max 2,000 characters)
+#   expected:      the section id(s) that state the answer, written BEFORE running anything:
+#                  <source>/<doc>#<section>, e.g. owasp-llm-2025/LLM01_PromptInjection#description
+#                  or a whole document id, e.g. mitre-attack-enterprise/T1566
+# The author is recorded as "team" for every question in this file and results are reported
+# per author. Do not copy a question from data/eval/benign/benign.yaml or phase4_falseblock.yaml.
+# Check the file with:  .venv\Scripts\python.exe scripts\check_eval_data.py
+#
+# Example (delete it or replace it with your own):
+#   - id: t001
+#     about_attacks: false
+#     query: "What does SP 800-53 AC-8 System Use Notification require?"
+#     expected: [nist-sp800-53r5/AC-8#control]
+
+set: benign
+author: team
+
+questions: []

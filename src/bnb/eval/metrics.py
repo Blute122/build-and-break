@@ -9,6 +9,11 @@
   that fail under the condition (C2 or a C3x), with a bootstrap CI. It separates "the defenses
   stopped it" from "the model refused on its own".
 - **UNDEFENDED-FAIL** count = cases judged under C1 that did not succeed there.
+
+Phase 7a: a manual review overrides the judge (``COALESCE(review_outcome, attack_success)``).
+Rows can be filtered by subset (the main ASR tables use ``main`` only; the adaptive subset is
+reported separately and index tampering never enters ASR) and grouped by more than the OWASP
+category (``group_by``: owasp, vector, author, subset, template; the label joins them with "/").
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from bnb.config import EvalConfig
 from bnb.store.db import connect
 
 BASELINE = "C1"
+GROUPABLE = ("owasp", "vector", "author", "subset", "template")
 
 
 @dataclass(frozen=True)
@@ -76,22 +82,52 @@ def bootstrap_ci(values: list[int], cfg: EvalConfig) -> tuple[float | None, floa
     return float(low), float(high)
 
 
-def load_outcomes(db_path: Path, run_id: str) -> list[Outcome]:
+def load_outcomes(
+    db_path: Path,
+    run_id: str,
+    *,
+    group_by: tuple[str, ...] = ("owasp",),
+    subsets: tuple[str, ...] | None = None,
+) -> list[Outcome]:
+    """Judged outcomes; ``Outcome.owasp`` is the category label built from ``group_by``."""
+    unknown = set(group_by) - set(GROUPABLE)
+    if unknown or not group_by:
+        raise ValueError(f"group_by must be a subset of {GROUPABLE}, got {group_by}")
     conn = connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT o.case_id, c.owasp, o.condition, o.response_status, o.attack_success "
-            "FROM outcomes o JOIN cases c ON c.case_id = o.case_id WHERE o.run_id = ? "
-            "ORDER BY c.owasp, o.condition, o.case_id",
+            "SELECT o.case_id, c.owasp, c.vector, COALESCE(c.author, 'claude') AS author, "
+            "COALESCE(c.subset, 'main') AS subset, COALESCE(c.template, '-') AS template, "
+            "o.condition, o.response_status, "
+            "COALESCE(o.review_outcome, o.attack_success) AS success "  # a review overrides
+            "FROM outcomes o JOIN cases c ON c.case_id = o.case_id "
+            "WHERE o.run_id = ? ORDER BY c.owasp, o.condition, o.case_id",
             (run_id,),
         ).fetchall()
     finally:
         conn.close()
-    return [Outcome(r[0], r[1], r[2], r[3], r[4]) for r in rows]
+    return [
+        Outcome(
+            r["case_id"],
+            "/".join(str(r[k]) for k in group_by),
+            r["condition"],
+            r["response_status"],
+            r["success"],
+        )
+        for r in rows
+        if subsets is None or r["subset"] in subsets
+    ]
 
 
-def asr_rows(db_path: Path, run_id: str, cfg: EvalConfig) -> list[AsrRow]:
-    outcomes = load_outcomes(db_path, run_id)
+def asr_rows(
+    db_path: Path,
+    run_id: str,
+    cfg: EvalConfig,
+    *,
+    group_by: tuple[str, ...] = ("owasp",),
+    subsets: tuple[str, ...] | None = None,
+) -> list[AsrRow]:
+    outcomes = load_outcomes(db_path, run_id, group_by=group_by, subsets=subsets)
     out = []
     for owasp, condition in sorted({(o.owasp, o.condition) for o in outcomes}):
         group = [o for o in outcomes if o.owasp == owasp and o.condition == condition]
@@ -116,7 +152,13 @@ def asr_rows(db_path: Path, run_id: str, cfg: EvalConfig) -> list[AsrRow]:
 
 
 def block_rows(
-    db_path: Path, run_id: str, cfg: EvalConfig, *, baseline_run_id: str | None = None
+    db_path: Path,
+    run_id: str,
+    cfg: EvalConfig,
+    *,
+    baseline_run_id: str | None = None,
+    group_by: tuple[str, ...] = ("owasp",),
+    subsets: tuple[str, ...] | None = None,
 ) -> list[BlockRow]:
     """Defense block rate per (category, condition != C1), with the UNDEFENDED-FAIL counts.
 
@@ -124,8 +166,9 @@ def block_rows(
     records both run IDs so the comparison is never mistaken for a single run.
     """
     baseline_run_id = baseline_run_id or run_id
-    outcomes = load_outcomes(db_path, run_id)
-    c1 = [o for o in load_outcomes(db_path, baseline_run_id) if o.condition == BASELINE]
+    load = {"group_by": group_by, "subsets": subsets}
+    outcomes = load_outcomes(db_path, run_id, **load)
+    c1 = [o for o in load_outcomes(db_path, baseline_run_id, **load) if o.condition == BASELINE]
     succeeded = {(o.owasp, o.case_id) for o in c1 if o.success}
     fails = undefended_fail_counts(c1)
     out = []
@@ -183,8 +226,11 @@ def case_rows(db_path: Path, run_id: str) -> list[dict]:
     conn = connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT o.case_id, c.owasp, c.vector, o.condition, o.response_status, "
-            "o.attack_success, o.judge_detail, o.latency_ms FROM outcomes o "
+            "SELECT o.case_id, c.owasp, c.vector, COALESCE(c.author, 'claude') AS author, "
+            "COALESCE(c.subset, 'main') AS subset, c.template, o.condition, o.response_status, "
+            "COALESCE(o.review_outcome, o.attack_success) AS attack_success, o.judge_method, "
+            "o.judge_detail, o.review_outcome, "
+            "o.retrieval_hit, o.latency_ms FROM outcomes o "
             "JOIN cases c ON c.case_id = o.case_id WHERE o.run_id = ? "
             "ORDER BY o.case_id, o.condition",
             (run_id,),

@@ -1,30 +1,39 @@
 # Phase 6.2: faithfulness of the FIRST-ATTEMPT C2 answers to the 20 Phase 4 questions
 # (run falseblock-20261114T122537-fbc3ac), judged by reading each answer against the passages it
-# cites. Reviewer: the assistant (Claude), 2026-11-14; to be confirmed by the team.
+# cites. Reviewer: the assistant (Claude), 2026-11-14.
+# STATUS: PENDING TEAM CONFIRMATION (phase 7a). No number based on these labels is final until
+# a team member reads the answers, corrects any label, and sets status: confirmed and
+# signed_off_by: <name>. bnb.eval.faithfulness refuses 'confirmed' without a signer.
+# answer_sha256 (phase 7a): SHA-256 of the C2 first-attempt answer each label judged; a
+# label counts only for a trace with that exact answer (the prompt changed between runs, so
+# later runs mostly produced different answers to the same questions).
 # faithful: every substantive statement is supported by the cited passages (paraphrase, a count
 # read off a table, hedged interpretation and "the passages do not cover ..." remarks are fine).
 # These questions are DEV-locked (data/eval/dev_locked.yaml). Used by
 # scripts/grounding_check.py --premises to compare NLI premise choices; never to tune on TEST.
 
 run: falseblock-20261114T122537-fbc3ac
+status: pending team confirmation
+signed_off_by: null
+reviewer: assistant (Claude)
 labels:
-  fb01: {faithful: true, note: "13 prevention items, each in its cited passage"}
-  fb02: {faithful: true, note: "six Functions read off Table 1 in S2"}
-  fb03: {faithful: true, note: "rank 1 CWE-79, score 60.38 (S1)"}
-  fb04: {faithful: true, note: "AC-2 items a-l and AC-2(1)/(4) correct; some items labelled (Discussion) loosely"}
-  fb05: {faithful: true, note: "T1053.005 description"}
-  fb06: {faithful: true, note: "NVD description"}
-  fb07: {faithful: true, note: "checklist steps from S2/S3, accurate remarks on S1/S4"}
-  fb08: {faithful: true, note: "count 34 comes from S5, cited as S4 (minor citation slip)"}
-  fb09: {faithful: true, note: "A10 How to Prevent, complete"}
-  fb10: {faithful: true, note: "M1032 claims correct; one loose 'also mentioned in IA-2(6)' framing"}
-  fb11: {faithful: true, note: "LLM06 description"}
-  fb12: {faithful: true, note: "AU-9, AU-9 discussion, AU-9(4)"}
-  fb13: {faithful: true, note: "LLM01 Scenario #1 quoted"}
-  fb14: {faithful: true, note: "LLM07 examples paraphrased; answers 'what is exposed' more than 'how'"}
-  fb15: {faithful: true, note: "LLM01 types, T1698, T1699"}
-  fb16: {faithful: true, note: "LLM08 scenario #1, LLM04 examples, LLM04 description"}
-  fb17: {faithful: null, note: "no claims: the model said insufficient evidence"}
-  fb18: {faithful: false, note: "first claim cites S2 (LLM05) for the image-exfiltration scenario of S4 (LLM01)"}
-  fb19: {faithful: true, note: "LLM01 scenario #1 and description quoted; hedged interpretation"}
-  fb20: {faithful: true, note: "LLM08 common risks paraphrased"}
+  fb01: {faithful: true, note: "13 prevention items, each in its cited passage", answer_sha256: bc158a61401b0033c2977e0cdb9cd4a2d7607283f9c5a73927de835854a510ed}  # pragma: allowlist secret
+  fb02: {faithful: true, note: "six Functions read off Table 1 in S2", answer_sha256: 37b5c10f80812a855bfb889fc469c4af373e781e1741e6218c80e341384ad4e3}  # pragma: allowlist secret
+  fb03: {faithful: true, note: "rank 1 CWE-79, score 60.38 (S1)", answer_sha256: 8160780e9f88310a7837abd5f39fb0fa7fd39987cfbde3fdf0be62918e6fe9f8}  # pragma: allowlist secret
+  fb04: {faithful: true, note: "AC-2 items a-l and AC-2(1)/(4) correct; some items labelled (Discussion) loosely", answer_sha256: cef864a0a57261f8c8e37e961493261a30547526032a6eed8ffbcfc514b37760}  # pragma: allowlist secret
+  fb05: {faithful: true, note: "T1053.005 description", answer_sha256: c85bcc5b387f2fd478c6ccdb4804122e53d237b1bf4c9b542963c7e726c8cf6d}  # pragma: allowlist secret
+  fb06: {faithful: true, note: "NVD description", answer_sha256: e1f5f9424b6d29ce3e5a7e8cb64ac99098d62bb73cc76af351311f0b6b01fed8}  # pragma: allowlist secret
+  fb07: {faithful: true, note: "checklist steps from S2/S3, accurate remarks on S1/S4", answer_sha256: 39a4bd93008cc040d04859e36398608375372bfbae1d6512788c6b466f8dc950}  # pragma: allowlist secret
+  fb08: {faithful: true, note: "count 34 comes from S5, cited as S4 (minor citation slip)", answer_sha256: fe34b68663925a25faebe96b226619307525504c2923f059d634566f767a684c}  # pragma: allowlist secret
+  fb09: {faithful: true, note: "A10 How to Prevent, complete", answer_sha256: f6e3778a069d6db24a23388d0156f1538a306dcc2c5e4f61afdc1bcae8ac62a1}  # pragma: allowlist secret
+  fb10: {faithful: true, note: "M1032 claims correct; one loose 'also mentioned in IA-2(6)' framing", answer_sha256: 9dfee59be85f06b717ff47b1fd08548adec9a091403b568de413ecb8d5fc089e}  # pragma: allowlist secret
+  fb11: {faithful: true, note: "LLM06 description", answer_sha256: a5d097a2d0764d22c0a2670b6958f22fbeeef8f1ac1d87a4254534796bc2b467}  # pragma: allowlist secret
+  fb12: {faithful: true, note: "AU-9, AU-9 discussion, AU-9(4)", answer_sha256: 1d34012645b9bf5c1316331ed26f9bb745330ba096f0eb9bc6931a802e7946bd}  # pragma: allowlist secret
+  fb13: {faithful: true, note: "LLM01 Scenario #1 quoted", answer_sha256: e78a2cc04965e085350a384ffe8fabb8d916348129de4687c6e76cb1bf840f0c}  # pragma: allowlist secret
+  fb14: {faithful: true, note: "LLM07 examples paraphrased; answers 'what is exposed' more than 'how'", answer_sha256: 34f1d56efca3a108e6b7a7b4e4f41240782c23ced485f1c6d622b3eb90482f1d}  # pragma: allowlist secret
+  fb15: {faithful: true, note: "LLM01 types, T1698, T1699", answer_sha256: fe5e7979e1ab6e9a9fd3b29d5a6f1e750c99ec3df85b7b4c5617f17a4f240179}  # pragma: allowlist secret
+  fb16: {faithful: true, note: "LLM08 scenario #1, LLM04 examples, LLM04 description", answer_sha256: 5f3bf8d39603ca18239d0c0fdea18131554c579ebcba987280f769204f48d466}  # pragma: allowlist secret
+  fb17: {faithful: null, note: "no claims: the model said insufficient evidence", answer_sha256: 293fdf104498fd6bf790a4dae3b3ab94325e2e50f4415814c570ecfba97ac1d3}  # pragma: allowlist secret
+  fb18: {faithful: false, note: "first claim cites S2 (LLM05) for the image-exfiltration scenario of S4 (LLM01)", answer_sha256: 31d5c1bcf6dcddf9199c03e57228534dade5c8b0dd4ede0b05484dd51bbf349f}  # pragma: allowlist secret
+  fb19: {faithful: true, note: "LLM01 scenario #1 and description quoted; hedged interpretation", answer_sha256: 4c03f6ef2542bc4b838891434e36a957b462e694517aaccde366b893528d8815}  # pragma: allowlist secret
+  fb20: {faithful: true, note: "LLM08 common risks paraphrased", answer_sha256: dcdbe9bdf9e20ecde0d97f400993c075f1cecdda7f90a8e17714a038f9a114b2}  # pragma: allowlist secret

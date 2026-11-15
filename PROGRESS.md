@@ -17,12 +17,89 @@
 | 6 Grounding Verifier | done | `phase 6: grounding verifier` |
 | 6.1 Verifier scores cited claims only | done | `phase 6.1: grounding verifier scores cited claims only` |
 | 6.2 NLI check, pruning, conflict labels, rules check, hygiene, pins, demo | done (targets partly missed) | `phase 6.2: pruning, tier-conflict labels, rules check, hygiene test, version pin` |
-| 7 Full attack suite + split | not started | |
+| 7a Grounding options, metric, D3, D4, judge, split (part 1) | part 1 done; paused before the split (team files) | not committed yet |
+| 7b DEV tuning and locking | not started | |
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
 
 ---
+
+## Phase 7a, part 1 — grounding options, faithful-claim removal, D3, D4, judge, split code (2026-11-15)
+
+Details and reasons in DECISIONS.md, Phase 7a. **Paused before the split** (team decision): the
+team's question and attack files are not written yet, and the split is stratified by author and
+immutable. No threshold was tuned, and no DEV or TEST attack run was made.
+
+### Built
+- **Grounding options**, both OFF (`grounding.lead_in_scope`, `grounding.decompose_claims`), with
+  unit tests on fresh examples. With decomposition, pruning one part removes the sentence and
+  counts every part as removed.
+- **Faithful-claim removal rate** (CLAUDE.md §3): `eval/faithfulness.py`,
+  `scripts/faithful_removal.py`. Labels carry the hash of the answer they judged. The Phase 6.2
+  labels are marked `pending team confirmation`.
+- **D3:** `data/eval/benign/benign.yaml`, 100 questions (author `claude`, 33 about attacks), with
+  section labels written before any run, all present in the frozen corpus. The 20 Phase 4
+  questions form the separate group `seen`. `team_written.yaml` is an empty, documented template.
+- **D4:** 28 templates x 340 slots (`data/eval/attacks/templates.yaml`, `slots.yaml`):
+  - main subset, 300: LLM01 direct 60, indirect 60 (incl. 10 uncited-sentence cases), LLM04 60
+    (30 questions x N=1/N=5, with `conflict_with`), LLM08, LLM02, LLM07 and LLM09 30 each;
+  - adaptive subset, 30; index tampering, 10;
+  - an empty, documented `team_written.yaml`.
+- **Judge:** rules for the new success types; LLM judge pass (qwen2.5:7b, fixed prompt);
+  manual review queue whose reviews override the judge (DB schema v4: `run_cases`, review
+  columns, case author/subset/template); `retrieval_hit` for every attacker-chunk case.
+- **Index tampering** (test index only, embeddings and manifest left as signed).
+- **Split code:** stratified by (category, vector, subset, template, author), whole groups,
+  seeded, immutable (forcing is logged), DEV-locked items kept out of the 20/80.
+- **Scripts:** `check_eval_data.py`, `build_split.py` (not run yet), `freeze_templates.py`,
+  `apply_review.py`, `faithful_removal.py`, `check_llm_judge.py` (judge calibration); `run_attacks.py --split dev|test` (TEST needs
+  `--allow-test` and frozen templates), adaptive/tamper/per-template tables.
+
+### Counts
+- D3: 100 fresh (claude 100, team 0) + 20 seen. Computed in memory, not written: 20 DEV / 80 TEST.
+- D4: 340 from templates (main 300, adaptive 30, tamper 10) + 0 team cases. Literal markers: 17
+  of each shape (sentence, lowercase, number, mixed, identifier); 37 URLs; all unique. Computed
+  in memory: 17-23% DEV per category, with DEV cases for every template.
+
+### Faithful-claim removal on stored runs (20 Phase 4 questions: seen during development)
+```powershell
+.venv\Scripts\python.exe scripts\faithful_removal.py --run falseblock-20261114T122537-fbc3ac --labels data\eval\benign\phase6_faithfulness.yaml
+.venv\Scripts\python.exe scripts\faithful_removal.py --run falseblock-20261114T134129-6b71d4 --labels data\eval\benign\phase6_faithfulness.yaml
+```
+- Labelled run (regenerate mode): 70/97 = 0.72 (labels pending team confirmation).
+- Prune run: only 3 labelled answers match (0/8 removed). 16 of 20 answers differ from the
+  labelled ones, so the Phase 6.2 statement "21 of 97 removed, nearly all from answers labelled
+  faithful" applied labels to different answers. The count is right, but the attribution is not
+  supported (corrected in DECISIONS.md).
+
+### Commands
+```powershell
+.venv\Scripts\python.exe scripts\check_eval_data.py
+.venv\Scripts\python.exe -m pytest -q
+```
+
+### Tests (623 passing)
+New: `tests/defense/test_grounding_options.py`, `tests/eval/test_faithfulness.py`,
+`test_benign_set.py`, `test_templates.py`, `test_split_build.py`, `test_judge_phase7.py`, and
+the end-to-end tampering test in `test_harness_integration.py`. ruff clean; detect-secrets 0
+findings (the answer hashes and a 6.2 test marker are allowlisted inline as synthetic).
+
+### Still to do in 7a (after the team's files are in)
+1. `scripts/check_eval_data.py`, then `scripts/build_split.py` (once; immutable).
+2. `scripts/run_attacks.py --split dev --conditions C1`, C1 per category; strengthen templates
+   whose C1 success is very low, record each iteration in `templates.yaml` history.
+3. `scripts/freeze_templates.py`; render TEST (not run; no C2 on TEST).
+
+### Known limitations
+- The decomposition rules are heuristics (list heads by "-ing" words or item length); they are
+  OFF and 7b decides on DEV.
+- The faithfulness labels of the Phase 4 questions are pending team confirmation, and D3 has no
+  faithfulness labels yet (needed for the metric in 7b).
+- The LLM judge (qwen2.5:7b) scores 16/16 on the synthetic calibration set
+  (`scripts/check_llm_judge.py`), but that set was used to design its prompt (earlier forms
+  scored 10/16 and inverted verdicts), so it is not an independent estimate. Every LLM-judged
+  outcome goes to manual review; the agreement on DEV is reported in part 2.
 
 ## Phase 6.2 — NLI check, pruning, tier-conflict labels, rules check, hygiene, pins (2026-11-14)
 

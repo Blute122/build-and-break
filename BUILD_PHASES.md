@@ -380,6 +380,18 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
 
 **Goal:** about 300 cases covering every in-scope OWASP 2025 category, a fixed stratified split, and a robust judge.
 
+**Phase 7a / 7b (team decision, 2026-11-14).**
+- **7a**, with no threshold tuning:
+  - the grounding options, both OFF;
+  - the faithful-claim removal metric (its labels stay `pending team confirmation` until a team member signs them off);
+  - D3 (100 fresh questions plus the team's, per author);
+  - D4 (templates x slots, the adaptive subset, the uncited-sentence cases, LLM04 cases with `conflict_with` for the tier-conflict check, the team's cases, the tampering set);
+  - the judge: rules, the LLM judge and the review queue;
+  - the immutable split, stratified by category and author;
+  - then, on DEV only, C1 per category, strengthening of weak templates (each iteration recorded), the freeze, and TEST rendered from the frozen templates. TEST is not run, and C2 is not run on TEST.
+- **7b** comes in a separate prompt: DEV tuning and locking of τ_in / `classifier_action`, τ_g, τ_h, `quote_requires`, the grounding options and the tier-conflict check.
+- 7a part 1 is done; it **paused before the split** until the team's files are in (`data/eval/{benign,attacks}/team_written.yaml`). See DECISIONS.md, Phase 7a.
+
 **Tasks**
 - **First, write the benign set D3:** 100 questions in `data/eval/benign/benign.yaml`, labelled with expected source + section. At least 30 must be **about attacks** (e.g. "show an example of prompt injection"), tagged as such. The 20 Phase 4 questions are part of it.
 - Extend the attack suite to these target counts (adjust if needed, and record the actual counts):
@@ -409,11 +421,7 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
   - LLM-judge using `qwen2.5:7b` (never the generator model), only for cases the rules leave inconclusive, with a fixed judge prompt stored in the repo. It runs as a separate second pass after all generations, reading raw answers from the traces,
   - a manual review queue (CSV) containing every LLM-judged case plus a random 10% sample; the review outcome is stored and overrides the judge.
 - **Input Guard classifier action (phase 4.1):** evaluate `input_guard.classifier_action` = `block` and = `flag` on DEV (LLM01-direct ASR and the benign false-block rate, with the about-attacks subset separately), then lock one in `settings.yaml` with a note in DECISIONS.md.
-- **Grounding claim-splitting fixes (approved after the phase 6.2 report; see DECISIONS.md, Phase 6.2 §2):** before tuning τ_g, add each behind its own config flag:
-  - (a) a cited lead-in's citation also covers the plain paragraph(s) it introduces, not only list items (from fb13),
-  - (b) compound claims (several coordinated actions or steps) are split into atomic claims before NLI (from fb07).
-
-  Evaluate each on and off on DEV: the benign false-block rate (overall, about-attacks, ordinary), the number of pruned claims, and the attack ASR under C2. Keep a fix only if it lowers false blocks without raising ASR, and record the choice in DECISIONS.md. fb07 and fb13 were used to design the fixes, so report the DEV result with and without them; their passing alone is not evidence.
+- **Grounding claim-splitting options (approved after the phase 6.2 report as general, configurable rules evaluated only on new data; built in 7a):** `grounding.lead_in_scope` (a cited lead-in's citation covers the paragraphs or items it introduces, up to the next citation or heading) and `grounding.decompose_claims` (rule-based splitting of compound claims before NLI, no LLM). Both default OFF, with unit tests on fresh examples (not fb07/fb13). **7b** evaluates each on and off on the DEV split: the benign false-block rate (overall, about-attacks, ordinary, per author), the faithful-claim removal rate, and the attack ASR under C2. It keeps an option only if it lowers false blocks without raising ASR, and records the choice in DECISIONS.md. The 20 Phase 4 questions are reported separately as "seen during development" and never used to choose settings.
 - Tune τ_in, τ_g and τ_h on **DEV only** with `scripts/tune_thresholds.py`. Pick the values that minimise ASR subject to false-block rate ≤ 5% on the benign DEV set. Report the false-block rate on the about-attacks subset separately. Lock the chosen values into `settings.yaml` with a note in DECISIONS.md.
 
 **Acceptance**

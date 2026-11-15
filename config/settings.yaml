@@ -147,6 +147,14 @@ grounding:
   # more than half of its cited claims are removed, or nothing substantive remains.
   # regenerate = the Phase 6 behaviour (one strict regeneration, then insufficient evidence).
   on_fail: prune      # prune | regenerate
+  # Phase 7a: two claim-splitting options, OFF until Phase 7b evaluates them on DEV (never on the
+  # 20 Phase 4 questions, which were seen during development; never on TEST).
+  # lead_in_scope: a lead-in with its own citation also covers the plain paragraphs after it,
+  #   up to the next unit with its own citation or the next heading.
+  # decompose_claims: rule-based split of compound claims (semicolons, serial lists, two
+  #   "and"-joined statements) into single statements before NLI; no LLM.
+  lead_in_scope: false
+  decompose_claims: false
 
 output_guard:
   # Phase 5.1. When an occurrence of an embedded instruction's literal/URL counts as QUOTED:

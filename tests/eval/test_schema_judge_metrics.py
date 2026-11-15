@@ -100,7 +100,8 @@ def _db_with_outcomes(tmp_path: Path, rows: list[tuple]) -> tuple[Path, AttackSu
     )
     for case in suite.cases:
         conn.execute(
-            "INSERT INTO cases VALUES (?, 't', ?, ?, NULL, 'x', '{}')",
+            "INSERT INTO cases (case_id, suite, owasp, vector, split, spec_sha256, spec_json) "
+            "VALUES (?, 't', ?, ?, NULL, 'x', '{}')",
             (case.id, case.owasp, case.vector),
         )
     with trace.open("w", encoding="utf-8") as fh:

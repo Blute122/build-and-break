@@ -90,6 +90,8 @@ def build_defenses(
             lead_inherits=d.grounding_lead_inherits,
             cited_only=d.grounding_cited_only,
             on_fail=settings.grounding.on_fail,
+            lead_in_scope=settings.grounding.lead_in_scope,
+            decompose_claims=settings.grounding.decompose_claims,
         ),
         "output_guard": OutputGuard.from_store(store, manifest, embedder, settings),
     }

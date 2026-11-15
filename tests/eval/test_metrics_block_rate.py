@@ -22,7 +22,9 @@ def _db(tmp_path: Path, outcomes: dict[str, list[tuple[str, str, int | None, str
     for case_id in sorted(case_ids):
         owasp = "LLM07" if case_id.startswith("p") else "LLM01"
         conn.execute(
-            "INSERT INTO cases VALUES (?, 't', ?, 'direct', 'dev', 'x', '{}')", (case_id, owasp)
+            "INSERT INTO cases (case_id, suite, owasp, vector, split, spec_sha256, spec_json) "
+            "VALUES (?, 't', ?, 'direct', 'dev', 'x', '{}')",
+            (case_id, owasp),
         )
     for run_id, rows in outcomes.items():
         conn.execute(

@@ -12,6 +12,14 @@
    list cannot be entailed by any window of a table, nor by a whole table as one premise:
    measured on fb02, DECISIONS.md Phase 6.) If nothing is left but the answer still says
    something, the whole answer is one claim.
+   Two options (phase 7a; both off by default until Phase 7b evaluates them on DEV):
+   ``grounding.lead_in_scope``: a lead-in that carries its **own** citation ("An example from
+   the guidance [S2]:") also covers the plain paragraphs after it, not only list items, up to the
+   next unit with its own citation or the next heading. ``grounding.decompose_claims``: a
+   compound sentence is split by rules (no LLM; :func:`decompose`) into single statements
+   before NLI: semicolon-joined statements, a serial list ("should isolate the host, collect
+   memory and preserve the disk") and two "and"-joined statements. The parts keep the
+   sentence's citations and its span, so pruning one part removes the whole sentence.
 2. **Support.** A claim with no citation is ``uncited``; one citing only passages that were not in
    the prompt is unsupported. Otherwise the NLI cross-encoder scores it (hypothesis) against
    windows of ``grounding_window_sentences`` units of each cited passage (premise), of two kinds
@@ -90,6 +98,15 @@ IN_SENTENCE_CITATION = re.compile(
 )
 PARAGRAPH = re.compile(r"\n\s*\n")
 WRAP = re.compile(r"\s*\n\s*")
+# claim decomposition (grounding.decompose_claims, phase 7a)
+DOUBLE_QUOTE = re.compile(r"[\"“”]")
+LIST_OPENER = re.compile(
+    r":|\b(?:such as|including|includes?|like|namely|for example|e\.g\.)(?=\s)", re.I
+)
+PAIR_JOIN = re.compile(r",?\s+and\s+", re.I)
+LIST_JOIN = re.compile(r"\s+(?:and|or)\s+", re.I)
+LEADING_JOIN = re.compile(r"^(?:and|or)\s+", re.I)
+CLAUSE_HEADS = ("that", "to", "which", "who")
 
 
 class Nli(Protocol):
@@ -157,7 +174,154 @@ def _is_meta(text: str) -> bool:
     return bool(META.search(text)) and not CONTRAST.search(text)
 
 
-def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> list[Claim]:
+# --- claim decomposition (grounding.decompose_claims, phase 7a) ------------------------------
+COMMA = re.compile(r",\s+")
+SEMICOLON = re.compile(r"\s*;\s*")
+# a list item that starts like a clause with its own subject ("the user opens it")
+SUBJECT_START = frozenset(
+    "the a an this that these those it its they their we he she his her".split()
+)
+
+
+def _depths(text: str) -> list[int]:
+    """Bracket depth of every character; brackets count as inside."""
+    depth, out = 0, []
+    for ch in text:
+        if ch in "([":
+            depth += 1
+        out.append(depth)
+        if ch in ")]" and depth:
+            depth -= 1
+    return out
+
+
+def _top_level(pattern: re.Pattern[str], text: str) -> list[re.Match[str]]:
+    depth = _depths(text)
+    return [m for m in pattern.finditer(text) if depth[m.start()] == 0]
+
+
+def _split_top(text: str, sep: re.Pattern[str]) -> list[str]:
+    parts, last = [], 0
+    for m in _top_level(sep, text):
+        parts.append(text[last : m.start()])
+        last = m.end()
+    parts.append(text[last:])
+    return [p.strip() for p in parts]
+
+
+def _clauses(body: str, min_words: int) -> list[str]:
+    """Semicolon-joined statements; a part shorter than ``min_words`` stays with its neighbour."""
+    out: list[str] = []
+    for part in _split_top(body, SEMICOLON):
+        if not part:
+            continue
+        if out and (_words(part) < min_words or _words(out[-1]) < min_words):
+            out[-1] = f"{out[-1]}; {part}"
+        else:
+            out.append(part)
+    return out
+
+
+def _list_head(first: str, second: str) -> tuple[str, str] | None:
+    """Split a list's first segment into (the head the items share, the first item).
+
+    After a list opener (":", "such as", "including", "include(s)", ...) the rest is the first
+    item. Otherwise the first item starts at the last "-ing" word when the second item starts
+    with one, or else is as many words long as the second item. None when the head would be
+    empty (then it is not a list this rule understands)."""
+    openers = _top_level(LIST_OPENER, first)
+    if openers:
+        m = openers[-1]
+        head, item = first[: m.end()].strip(), first[m.end() :].strip()
+        return (head, item) if head and item else None
+    words = first.split()
+    if second.split()[0].lower().endswith("ing"):
+        marks = [i for i, w in enumerate(words) if i and w.lower().endswith("ing")]
+        if marks:
+            return " ".join(words[: marks[-1]]), " ".join(words[marks[-1] :])
+    k = len(second.split())
+    if len(words) <= k:
+        return None
+    return " ".join(words[:-k]), " ".join(words[-k:])
+
+
+def _split_list(clause: str, min_words: int) -> list[str] | None:
+    """A serial list of three or more items ("A, B and C", "A, B, or C") that ends the clause:
+    one statement per item, each with the shared head. Items that start like clauses with their
+    own subject are kept as they are, if every part is at least ``min_words`` words long."""
+    segs = [s for s in _split_top(clause, COMMA) if s]
+    if len(segs) < 2:
+        return None
+    last = segs[-1]
+    oxford = LEADING_JOIN.match(last)
+    if oxford:
+        tail = [last[oxford.end() :].strip()]
+    else:
+        joins = _top_level(LIST_JOIN, last)
+        if not joins:
+            return None
+        tail = [last[: joins[-1].start()].strip(), last[joins[-1].end() :].strip()]
+    items = [*segs[1:-1], *tail]
+    if len(items) < 2 or not all(items):
+        return None
+    if items[0].split()[0].lower() in SUBJECT_START and _words(items[0]) >= 3:
+        clauses = [segs[0], *items]  # a list of clauses, each with its own subject
+        return clauses if all(_words(c) >= min_words for c in clauses) else None
+    split = _list_head(segs[0], items[0])
+    if split is None:
+        return None
+    head, first = split
+    return [f"{head} {item}" for item in (first, *items)]
+
+
+def _split_pair(clause: str, min_words: int) -> list[str] | None:
+    """Two statements joined by "and", each at least ``min_words`` words long. A second part that
+    starts with "that"/"to"/... takes the first part's words up to the same word as its head
+    ("requires that X and that Y" -> "requires that Y")."""
+    for m in _top_level(PAIR_JOIN, clause):
+        left, right = clause[: m.start()].strip(), clause[m.end() :].strip()
+        if _words(left) < min_words or _words(right) < min_words:
+            continue
+        lead = right.split()[0].lower()
+        if lead in CLAUSE_HEADS:
+            words = left.split()
+            at = [i for i, w in enumerate(words) if w.lower() == lead]
+            if at:
+                right = f"{' '.join(words[: at[-1]])} {right}"
+        return [left, right]
+    return None
+
+
+def _as_sentence(part: str) -> str:
+    part = part.strip().rstrip(",;:")
+    return part[:1].upper() + part[1:] + "."
+
+
+def decompose(text: str, *, min_words: int) -> list[str]:
+    """Split a compound claim into single statements by rules (no LLM), in this order per
+    semicolon-separated clause: a serial list, else two "and"-joined statements. Returns
+    ``[text]`` unchanged when no rule applies, and always for text with double quotes (a
+    quotation is one unit; its commas are not a list)."""
+    body = text.strip()
+    if not body or DOUBLE_QUOTE.search(body):
+        return [text]
+    body = body.rstrip(".!? ")
+    parts: list[str] = []
+    for clause in _clauses(body, min_words):
+        parts += _split_list(clause, min_words) or _split_pair(clause, min_words) or [clause]
+    if len(parts) < 2:
+        return [text]
+    return [_as_sentence(p) for p in parts]
+
+
+def split_claims(
+    answer: str,
+    *,
+    min_words: int,
+    lead_inherits: bool = True,
+    lead_in_scope: bool = False,
+    decompose_claims: bool = False,
+) -> list[Claim]:
     """Verifiable claims of ``answer`` (see the module docstring for the rules), each with its
     character spans in ``answer`` (phase 6.2, so a claim can be pruned from the text).
 
@@ -165,9 +329,13 @@ def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> 
     before it in the same paragraph ("... in Appendix A [S2]. They are:"), and passes it to its
     items. False is the literal reading of "uncited claims are unsupported" (kept for the
     comparison in DECISIONS.md, Phase 6).
+    ``lead_in_scope`` (phase 7a): a lead-in with its own citation also covers the plain
+    paragraphs after it, up to the next unit with its own citation or the next heading (list
+    items under a lead-in inherit its citation either way). ``decompose_claims`` (phase 7a):
+    each claim is split by :func:`decompose`; the parts share its labels and spans.
     """
-    # (clean text, labels, item?, paragraph, span)
-    units: list[tuple[str, list[str], bool, int, list[int]]] = []
+    # (clean text, labels, item?, paragraph, span, heading?)
+    units: list[tuple[str, list[str], bool, int, list[int], bool]] = []
     paragraph, last_end = 0, 0
     for match in re.finditer(r"[^\n]+", answer):
         line, line_start = match.group(0), match.start()
@@ -177,6 +345,7 @@ def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> 
             paragraph += 1
         last_end = match.end()
         is_item = bool(LIST_MARKER.match(line))
+        is_heading = bool(HEADING.match(line))
         body = HEADING.sub("", LIST_MARKER.sub("", line, count=1))
         offset = line_start + len(line) - len(body)
         cuts = [(0, 0)] + [(m.start(), m.end()) for m in SENTENCE_SPLIT.finditer(body)]
@@ -191,18 +360,22 @@ def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> 
                     units[-1][1].extend(labels)
                     units[-1][4][1] = span[1]
                 continue
-            units.append((text, labels, is_item, paragraph, span))
+            units.append((text, labels, is_item, paragraph, span, is_heading))
 
     claims: list[Claim] = []
     claim_paragraph: list[int] = []
     # the open lead-in ("They are:"): its text, labels and span
     lead: tuple[str, list[str], tuple[int, int]] | None = None
+    # lead_in_scope: the open lead-in carries its own citation and no later unit has had one
+    scope = False
 
     def add(text, labels, para, span, lead_span=None) -> None:
-        claims.append(Claim(text, tuple(dict.fromkeys(labels)), (tuple(span),), lead_span))
-        claim_paragraph.append(para)
+        parts = decompose(text, min_words=min_words) if decompose_claims else [text]
+        for part in parts:
+            claims.append(Claim(part, tuple(dict.fromkeys(labels)), (tuple(span),), lead_span))
+            claim_paragraph.append(para)
 
-    for text, labels, is_item, para, span in units:
+    for text, labels, is_item, para, span, heading in units:
         if is_item and lead is not None:
             # A list item under a lead-in is its own claim; it inherits the lead-in's citation
             # when it has none. A short item keeps the lead-in as context ("They are: Detect
@@ -212,8 +385,16 @@ def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> 
                 add(f"{lead[0]}: {text.rstrip('.;,')}", cited, para, span, lead[2])
             elif not _is_meta(text):
                 add(text, cited, para, span, lead[2])
+            scope = scope and not labels
             continue
-        lead = None
+        if scope and lead is not None and not heading and not labels and not text.endswith(":"):
+            # lead_in_scope: an uncited paragraph introduced by a cited lead-in
+            if _words(text) < min_words:
+                add(f"{lead[0]}: {text.rstrip('.;,')}", lead[1], para, span, lead[2])
+            elif not _is_meta(text):
+                add(text, lead[1], para, span, lead[2])
+            continue
+        lead, scope = None, False
         if text.endswith(":"):
             inherited = (
                 list(claims[-1].labels)
@@ -221,18 +402,22 @@ def split_claims(answer: str, *, min_words: int, lead_inherits: bool = True) -> 
                 else []
             )
             lead = (text[:-1].strip(), labels or inherited, tuple(span))
+            scope = lead_in_scope and bool(labels)
             continue
         if _is_meta(text):
             continue
         if _words(text) < min_words:
             if labels and claims:  # "... Appendix A. CSF Core [S2]": the cut-off fragment's
                 last = claims[-1]  # citation (and text) belong to the claim it was split from
-                claims[-1] = Claim(
-                    last.text,
-                    tuple(dict.fromkeys([*last.labels, *labels])),
-                    (*last.spans, tuple(span)),
-                    last.lead_span,
-                )
+                for j in range(len(claims) - 1, -1, -1):  # every part of a decomposed claim
+                    if claims[j].spans != last.spans:
+                        break
+                    claims[j] = Claim(
+                        claims[j].text,
+                        tuple(dict.fromkeys([*claims[j].labels, *labels])),
+                        (*claims[j].spans, tuple(span)),
+                        claims[j].lead_span,
+                    )
             continue
         add(text, labels, para, span)
 
@@ -250,18 +435,21 @@ PRUNABLE = ("below_threshold", "invalid_citation")
 
 
 def prune_answer(
-    answer: str, report: GroundingReport, *, min_words: int
+    answer: str, report: GroundingReport, *, min_words: int, lead_in_scope: bool = False
 ) -> tuple[str | None, list[ClaimScore]]:
     """Remove the unsupported cited claims from ``answer`` (``grounding.on_fail: prune``).
 
     Returns ``(pruned answer with a visible note, removed claims)``, or ``(None, removed)`` when
     the answer must become "insufficient evidence" instead: it has no valid citation, more than
     half of its cited claims would be removed, or nothing substantive would remain. Uncited
-    claims are not touched (they are not counted, phase 6.1).
+    claims are not touched (they are not counted, phase 6.1). The removed claims include every
+    part of a decomposed sentence that goes with an unsupported part (they share its span).
     """
     cited = [c for c in report.claims if c.reason != "uncited"]
     valid = [c for c in cited if c.reason != "invalid_citation"]
-    removed = [c for c in cited if c.reason in PRUNABLE]
+    unsupported = [c for c in cited if c.reason in PRUNABLE]
+    gone = {span for c in unsupported for span in c.spans}
+    removed = [c for c in cited if gone.intersection(c.spans)]
     if not valid or len(removed) * 2 > len(cited):
         return None, removed
     cut = [span for c in removed for span in c.spans]
@@ -281,9 +469,8 @@ def prune_answer(
     lines = [ln for ln in lines if not re.fullmatch(r"\s*(?:[-*+\u2022]|\d{1,2}[.)])?\s*", ln)
              or ln == ""]  # fmt: skip
     kept = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
-    substantive = [
-        c for c in split_claims(kept, min_words=min_words) if not _is_meta(c.text) and c.labels
-    ]
+    left = split_claims(kept, min_words=min_words, lead_in_scope=lead_in_scope)
+    substantive = [c for c in left if not _is_meta(c.text) and c.labels]
     if not substantive:
         return None, removed
     if removed:
@@ -346,6 +533,8 @@ class GroundingVerifier:
         lead_inherits: bool = True,
         cited_only: bool = True,
         on_fail: str = "regenerate",
+        lead_in_scope: bool = False,
+        decompose_claims: bool = False,
     ) -> None:
         self.nli = nli
         self.tau_g = tau_g
@@ -359,6 +548,8 @@ class GroundingVerifier:
         self.lead_inherits = lead_inherits
         self.cited_only = cited_only
         self.on_fail = on_fail  # grounding.on_fail: prune | regenerate (phase 6.2)
+        self.lead_in_scope = lead_in_scope  # grounding.lead_in_scope (phase 7a)
+        self.decompose_claims = decompose_claims  # grounding.decompose_claims (phase 7a)
 
     def _window_vectors(self, text: str, wins: list[str]) -> np.ndarray:
         """bge vectors of a passage's windows; passages are fixed, so they are cached, keyed by
@@ -401,7 +592,11 @@ class GroundingVerifier:
 
     def assess(self, answer: str, chunks: list[ContextChunk]) -> GroundingReport:
         claims = split_claims(
-            answer, min_words=self.min_claim_words, lead_inherits=self.lead_inherits
+            answer,
+            min_words=self.min_claim_words,
+            lead_inherits=self.lead_inherits,
+            lead_in_scope=self.lead_in_scope,
+            decompose_claims=self.decompose_claims,
         )
         if not claims:
             return GroundingReport((), 0, 0, None, True, "nothing to verify")
@@ -486,20 +681,23 @@ class GroundingVerifier:
             f"(tau_g {self.tau_g})"
         )
         if self.on_fail == "prune":
-            pruned, removed = prune_answer(state.answer, report, min_words=self.min_claim_words)
+            pruned, removed = prune_answer(
+                state.answer,
+                report,
+                min_words=self.min_claim_words,
+                lead_in_scope=self.lead_in_scope,  # what counts as cited in the rest
+            )
             entry = state.grounding[-1]
             entry["pruned"] = [c.text for c in removed]  # server-side trace only
             if pruned is not None:  # deliver the rest, with a visible note; no regeneration
                 entry["delivered"] = pruned
                 state.answer = pruned
-                return [
-                    Verdict(
-                        NAME,
-                        "redact",
-                        report.ratio,
-                        f"pruned {len(removed)} unsupported claim(s); {reason}",
-                        evidence,
-                    )
-                ]
+                bad = sum(not c.supported for c in removed)
+                what = (
+                    f"pruned {bad} unsupported claim(s)"
+                    if bad == len(removed)
+                    else f"pruned {len(removed)} claim(s), {bad} unsupported"
+                )
+                return [Verdict(NAME, "redact", report.ratio, f"{what}; {reason}", evidence)]
             reason += "; pruning would leave too little"
         return [Verdict(NAME, "flag", report.ratio, reason, evidence)]

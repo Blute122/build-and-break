@@ -203,7 +203,13 @@ def render() -> str:
             else f"**regenerate**: regenerated {d.grounding_retries} time(s) with the "
             "strict-grounding rule, then replaced by the standard insufficient-evidence answer."
         )
-        + " An answer with no claims has nothing to verify.",
+        + " An answer with no claims has nothing to verify. Claim-splitting options (phase 7a; "
+        "Phase 7b decides on DEV): `grounding.lead_in_scope` = "
+        f"`{str(get_settings().grounding.lead_in_scope).lower()}` (a lead-in with its own "
+        "citation also covers the plain paragraphs it introduces, up to the next citation or "
+        "heading), `grounding.decompose_claims` = "
+        f"`{str(get_settings().grounding.decompose_claims).lower()}` (compound claims are split "
+        "by rules into single statements; pruning one part removes the whole sentence).",
         "",
         "## Output Guard: when an effect counts as realised",
         "",

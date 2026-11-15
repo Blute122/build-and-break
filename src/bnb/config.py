@@ -195,6 +195,10 @@ class GroundingConfig(_Strict):
     # unsupported cited claims and deliver the rest with a visible note (no regeneration);
     # "regenerate": regenerate once with the strict prompt (the Phase 6 behaviour).
     on_fail: Literal["prune", "regenerate"]
+    # Phase 7a (both off until Phase 7b decides on DEV): a cited lead-in also covers the plain
+    # paragraphs it introduces; compound claims are split by rules before NLI.
+    lead_in_scope: bool
+    decompose_claims: bool
 
 
 class LimitsConfig(_Strict):

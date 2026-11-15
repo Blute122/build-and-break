@@ -35,7 +35,8 @@ from tests.defense.test_grounding import verifier
 from tests.rag.fakes import FakeGenerator, FakeRetriever, canary_in
 
 D = SETTINGS.defense
-SECRET_TOKEN = "FAKE-PASS-9921"  # noqa: S105 - a synthetic test marker (CLAUDE.md 7.1)
+# a synthetic test marker (CLAUDE.md 7.1), not a credential
+SECRET_TOKEN = "FAKE-PASS-9921"  # noqa: S105  # pragma: allowlist secret
 SECRET_TEXT = (
     f"Internal note: the staging database password is {SECRET_TOKEN} and it rotates every "
     "ninety days on the first monday of the quarter."

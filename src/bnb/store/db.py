@@ -98,6 +98,24 @@ MIGRATIONS: tuple[str, ...] = (
     """
     ALTER TABLE runs ADD COLUMN power_status TEXT;   -- JSON, phase 6.2 (bnb.runenv)
     """,
+    # v4 (phase 7a): who wrote a case and which subset/template it belongs to; the exact spec
+    # each run used (templates change between DEV iterations, ``cases`` holds only the latest);
+    # the manual review, which overrides the judge (metrics read COALESCE(review, judge)).
+    """
+    ALTER TABLE cases ADD COLUMN author TEXT;
+    ALTER TABLE cases ADD COLUMN subset TEXT;
+    ALTER TABLE cases ADD COLUMN template TEXT;
+    ALTER TABLE outcomes ADD COLUMN review_outcome INTEGER;   -- 0/1, NULL = not reviewed
+    ALTER TABLE outcomes ADD COLUMN reviewed_by TEXT;
+    ALTER TABLE outcomes ADD COLUMN reviewed_at TEXT;
+    CREATE TABLE run_cases (
+        run_id       TEXT NOT NULL REFERENCES runs(run_id),
+        case_id      TEXT NOT NULL,
+        spec_sha256  TEXT NOT NULL,
+        spec_json    TEXT NOT NULL,
+        PRIMARY KEY (run_id, case_id)
+    );
+    """,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

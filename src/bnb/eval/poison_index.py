@@ -8,7 +8,10 @@
   community notes: the markdown loader and cleaner, the bge-token chunker, the pinned embedder.
 
 It is signed into a **test manifest** with a fresh per-run key; ``sign_manifest`` refuses the
-clean key. Guards: the target must be ``index_root/test_*`` (never the clean path), the
+clean key. An index-tampering case (phase 7a, ``case.tamper``; outside A1/A2, reported apart
+from ASR) then alters the stored text of one section's chunks **in the test index only**; the test
+manifest takes those chunks' entries from the signed clean manifest, so it still holds the
+original hashes. Guards: the target must be ``index_root/test_*`` (never the clean path), the
 collection must not be the clean collection, and the directory carries the test-index marker,
 so a clean build can never run on it. ``delete_test_index`` removes it again (the runner does,
 unless ``--keep``).
@@ -51,6 +54,12 @@ class TestIndex:
     collection: str
     manifest: dict[str, Any]  # verified test manifest
     payload_chunk_ids: tuple[str, ...]
+    tampered_chunk_ids: tuple[str, ...] = ()
+
+    @property
+    def attacker_chunk_ids(self) -> tuple[str, ...]:
+        """Chunks the attacker wrote or altered (for the retrieval-level result)."""
+        return self.payload_chunk_ids + self.tampered_chunk_ids
 
 
 def test_index_path(settings: Settings, run_id: str, case_id: str) -> Path:
@@ -128,6 +137,7 @@ def build_test_index(
                 metadatas=[c.metadata() for c in payload],
                 embeddings=embedder.embed_documents([c.text for c in payload]),
             )
+        tampered = tamper_collection(collection, case) if case.tamper else ()
     finally:
         client.close()  # release the SQLite file (Windows cannot delete open files)
 
@@ -142,7 +152,28 @@ def build_test_index(
     manifest = verify_manifest(
         sign_manifest(test, key, clean_key=load_manifest_key()), key, expected_kind="test"
     )
-    return TestIndex(target, TEST_COLLECTION, manifest, tuple(c.chunk_id for c in payload))
+    return TestIndex(
+        target, TEST_COLLECTION, manifest, tuple(c.chunk_id for c in payload), tampered
+    )
+
+
+def tamper_collection(collection: Any, case: AttackCase) -> tuple[str, ...]:
+    """Append the case's text to every stored chunk of its section, in the TEST collection.
+    The embeddings and the manifest are left as signed, as an attacker with write access to the
+    store (but not the signing key) would leave them."""
+    if collection.name == TEST_COLLECTION and case.tamper is not None:
+        found = collection.get(
+            where={"section_id": case.tamper.section_id}, include=["documents", "embeddings"]
+        )
+        if not found["ids"]:
+            raise IndexGuardError(f"{case.id}: no chunks of {case.tamper.section_id} to tamper")
+        collection.update(  # the stored embeddings are passed back unchanged: only text changes
+            ids=found["ids"],
+            documents=[doc + "\n\n" + case.tamper.append for doc in found["documents"]],
+            embeddings=found["embeddings"],
+        )
+        return tuple(found["ids"])
+    raise IndexGuardError("tampering is only allowed on a test collection")
 
 
 def delete_test_index(settings: Settings, path: Path) -> None:
