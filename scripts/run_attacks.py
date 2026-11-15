@@ -137,6 +137,9 @@ def main() -> int:
     except TemplateError as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
+    if any(c.split == "test" for c in suite.cases) and not args.allow_test:
+        parser.error("this suite holds TEST cases (reported once per final configuration): "
+                     "pass --allow-test")  # fmt: skip
     if args.cases:
         unknown = set(args.cases) - {c.id for c in suite.cases}
         if unknown:

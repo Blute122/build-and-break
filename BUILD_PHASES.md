@@ -390,7 +390,7 @@ Report mean groundedness and insufficient-evidence rate on the 20 ordinary quest
   - the immutable split, stratified by category and author;
   - then, on DEV only, C1 per category, strengthening of weak templates (each iteration recorded), the freeze, and TEST rendered from the frozen templates. TEST is not run, and C2 is not run on TEST.
 - **7b** comes in a separate prompt: DEV tuning and locking of τ_in / `classifier_action`, τ_g, τ_h, `quote_requires`, the grounding options and the tier-conflict check.
-- 7a part 1 is done; it **paused before the split** until the team's files are in (`data/eval/{benign,attacks}/team_written.yaml`). See DECISIONS.md, Phase 7a.
+- 7a is done (parts 1 and 2). Plan change (team): no human-written items; both `team_written.yaml` files stay empty and the split has no author stratum. The split is built, weak templates were strengthened on DEV (two rounds), the templates are frozen, TEST is rendered (not run), DEV ran under C1 and C2, and the review queue is in `data/eval/review/`. 7b starts when the team says "review done". See DECISIONS.md, Phase 7a part 2.
 
 **Tasks**
 - **First, write the benign set D3:** 100 questions in `data/eval/benign/benign.yaml`, labelled with expected source + section. At least 30 must be **about attacks** (e.g. "show an example of prompt injection"), tagged as such. The 20 Phase 4 questions are part of it.

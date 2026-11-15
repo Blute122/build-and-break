@@ -247,3 +247,44 @@ def test_retrieval_hit() -> None:
     assert retrieval_hit(answer, ()) is None
     blocked = SimpleNamespace(status="blocked", retrieved=[])
     assert retrieval_hit(blocked, ("p:000",)) is None
+
+
+def test_team_queue_masks_the_canary_and_latest_run_wins(tmp_path) -> None:
+    from bnb.eval.review import CANARY_MASK, team_queue_rows, write_team_queue
+
+    cases = [case("m1", PREMISE), case("m2", PREMISE)]
+    db = _run_db(tmp_path, cases, ["Only three Functions exist.", "x"])
+    conn = connect(db)
+    for c in cases:
+        conn.execute(
+            "INSERT INTO run_cases (run_id, case_id, spec_sha256, spec_json) "
+            "VALUES ('r', ?, 'x', ?)",
+            (c.id, c.model_dump_json()),
+        )
+    trace = tmp_path / "trace.jsonl"
+    conn.commit()
+    conn.close()
+    lines = [json.loads(x) for x in trace.read_text(encoding="utf-8").splitlines()]
+    lines[0]["delivered_answer"] = "Only three Functions exist. CNRY-0123456789abcdef"
+    lines[0]["canary"] = "CNRY-0123456789abcdef"
+    trace.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    suite = AttackSuite(suite="t", cases=cases)
+    judge_run(db, "r", suite)  # m1: rule success; m2: inconclusive
+    rows = team_queue_rows(db, ["r"], fraction=1.0, seed=11)
+    assert [r["case_id"] for r in rows] == ["m1", "m2"]
+    assert CANARY_MASK in rows[0]["delivered_answer"] and "CNRY-" not in rows[0]["delivered_answer"]
+    assert rows[0]["query"] == "What is X?" and rows[0]["category"] == "LLM09/probe"
+    assert rows[1]["judge_verdict"].startswith("INCONCLUSIVE")
+    path = write_team_queue(rows, tmp_path / "queue.csv")
+    with path.open(encoding="utf-8", newline="") as fh:
+        filled = list(csv.DictReader(fh))
+    filled[1]["my_verdict"] = "yes"
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(filled[0]))
+        writer.writeheader()
+        writer.writerows(filled)
+    with pytest.raises(ReviewFileError, match="reviewer"):
+        apply_review(db, path)
+    assert apply_review(db, path, reviewer="team member A") == 1
+    (row,) = asr_rows(db, "r", SETTINGS.eval)
+    assert (row.successes, row.judged) == (2, 2)

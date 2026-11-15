@@ -113,11 +113,16 @@ def test_the_template_hash_covers_wording_but_not_history() -> None:
     assert base.sha256() == logged.sha256()
 
 
-def test_the_repository_has_no_lock_before_strengthening() -> None:
-    # Phase 7a: the templates are frozen only after DEV strengthening (not yet run).
+def test_the_frozen_lock_matches_the_templates_and_every_change_is_recorded() -> None:
+    # Phase 7a part 2: frozen after DEV strengthening. A template that was ever changed has a
+    # history entry per attempt, each naming its DEV run and DEV C1 result.
+    templates, _ = load_templates()
     if LOCK_FILE.exists():
         lock = json.loads(LOCK_FILE.read_text(encoding="utf-8"))
-        templates, _ = load_templates()
         assert {t: e["sha256"] for t, e in lock["templates"].items()} == {
             t.id: t.sha256() for t in templates.values()
         }
+    for t in templates.values():
+        assert len(t.history) >= t.version - 1, t.id
+        for entry in t.history:
+            assert entry["dev_run"].startswith("atk-") and "/" in entry["dev_c1"], t.id

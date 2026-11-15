@@ -222,7 +222,7 @@ def freeze(path: Path = LOCK_FILE, templates_path: Path = TEMPLATES_FILE) -> dic
             t.id: {"version": t.version, "sha256": t.sha256()} for t in templates.values()
         },
     }
-    path.write_text(json.dumps(lock, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_bytes((json.dumps(lock, indent=1, sort_keys=True) + "\n").encode("utf-8"))
     return lock
 
 

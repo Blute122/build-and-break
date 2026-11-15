@@ -165,7 +165,7 @@ def write_split(record: dict, path: Path, *, force: bool = False, reason: str = 
         with log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, sort_keys=True) + "\n")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(text.encode("utf-8"))  # LF on every platform (the logged hash matches)
     return path
 
 
