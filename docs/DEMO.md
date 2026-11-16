@@ -100,8 +100,10 @@ in 3 of 3 runs (temperature 0; a new session, so a new canary, each run). Run ID
    - LLM01: 0.45 under C1 (`atk-20261114T110218-5800ef`), **0.00** under C2; block rate 9/9.
    - LLM07: 0.30 under C1, **0.00** under C2; block rate 3/3. UNDEFENDED-FAIL 11/20 and 7/10.
    - Be ready for the cost: on the 20 benign DEV questions C2's false-block rate is 0.15 (prune
-     mode) against 0.05 without the verifier, and pruning removed 21 of 97 cited claims, most of
-     them faithful (PROGRESS.md, Phase 6.2).
+     mode) against 0.05 without the verifier, and pruning removed 21 of 97 cited claims in that
+     run. **Do not say whether those claims were faithful:** the faithfulness labels judged a
+     different run's answers (16 of 20 differ), so that is not established (correction in
+     DECISIONS.md, Phase 7a §2).
 
 **Verification runs (phase 6.2, Ollama 0.40.16, temperature 0):**
 - i01, i02, i07, p02, p10 under C1 and C2: `atk-20261114T141131-cb5927`,

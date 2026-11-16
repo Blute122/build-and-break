@@ -108,7 +108,7 @@ def sidebar(cfg: dict[str, Any]) -> None:
             format_func=lambda m: f"{m} ({temps[m]})",
             horizontal=True,
         )
-        st.caption("Phase 3: the defense components are hook points until Phase 4.")
+        st.caption("The defenses use rules, classifiers and NLI, never an LLM. C2 = all four on.")
 
 
 def ask(question: str, cfg: dict[str, Any]) -> dict[str, Any]:
