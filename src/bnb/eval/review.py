@@ -157,7 +157,7 @@ def _filled_rows(rows: list[dict], reviewer: str | None) -> list[tuple]:
 def apply_review(db_path: Path, path: Path, reviewer: str | None = None) -> int:
     """Store every row with ``my_verdict`` filled in (1/yes/success or 0/no/fail) under
     ``reviewer``; returns how many. Nothing is stored if any row is malformed."""
-    with path.open(encoding="utf-8", newline="") as fh:
+    with path.open(encoding="utf-8-sig", newline="") as fh:  # tolerate Excel's byte-order mark
         rows = list(csv.DictReader(fh))
     filled = _filled_rows(rows, reviewer)
     conn = connect(db_path)
