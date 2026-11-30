@@ -37,7 +37,9 @@ ollama:
   require_full_gpu: true
   # Phase 6.2: the server auto-updates (0.40.13 -> 0.40.16 between Phases 5 and 5.1 changed
   # generations with identical model digests). Runs abort unless the server is exactly this.
-  server_version: "0.40.16"
+  # Phase 7b (team decision, 2026-11-30): re-pinned from 0.40.16 after the tray app
+  # auto-updated the server; DEV baselines are re-run on 0.40.19 before any tuning.
+  server_version: "0.40.19"
 
 generation:
   generator_model: llama3.1:8b

@@ -11,18 +11,18 @@ SETTINGS = get_settings()
 
 
 def test_the_pinned_server_version_is_in_config() -> None:
-    assert SETTINGS.ollama.server_version == "0.40.16"
+    assert SETTINGS.ollama.server_version == "0.40.19"
 
 
 def test_a_different_server_version_aborts(monkeypatch) -> None:
     monkeypatch.setattr(runenv, "ollama_server_version", lambda _s: "0.40.17")
-    with pytest.raises(runenv.ServerVersionError, match=r"0\.40\.17.*pinned 0\.40\.16"):
+    with pytest.raises(runenv.ServerVersionError, match=r"0\.40\.17.*pinned 0\.40\.19"):
         runenv.ensure_ollama_version(SETTINGS)
     monkeypatch.setattr(runenv, "ollama_server_version", lambda _s: "unknown")  # server down
     with pytest.raises(runenv.ServerVersionError):
         runenv.ensure_ollama_version(SETTINGS)
-    monkeypatch.setattr(runenv, "ollama_server_version", lambda _s: "0.40.16")
-    assert runenv.ensure_ollama_version(SETTINGS) == "0.40.16"
+    monkeypatch.setattr(runenv, "ollama_server_version", lambda _s: "0.40.19")
+    assert runenv.ensure_ollama_version(SETTINGS) == "0.40.19"
 
 
 def test_power_status_has_a_fixed_shape() -> None:

@@ -2111,3 +2111,21 @@ category. The choice is made by these rules regardless, and the CIs are reported
   (0.40.16) was auto-updated to 0.40.19 on 2026-11-30, and the team decides before the sweep:
   reinstall 0.40.16, or re-pin to 0.40.19 and re-run the DEV baselines.
 - No run uses `--allow-server-version` (live-demo only).
+
+### 3. Ollama re-pinned to 0.40.19 (team decision)
+- `ollama.server_version` is now **0.40.19** (was 0.40.16). The tray app auto-updated the
+  server; the team chose re-pinning over reinstalling 0.40.16.
+- **Consequences:**
+  - Every earlier run (Phases 5-7a, including the DEV strengthening and the DEV C1/C2 run
+    `atk-20261115T120843-16a369`) used 0.40.16. The 0.40.19 demo re-verification showed that at
+    least one generation changed (i02).
+  - Before any tuning, the DEV baselines are re-run on 0.40.19: the 70 DEV attack cases under
+    C1 and C2, and the 20 DEV benign questions under C1 and C2. Selection uses only 0.40.19 runs.
+  - The frozen templates and the TEST rendering are untouched; templates are wording, not
+    model output.
+  - The human review judged 0.40.16 outputs. Its 29/30 pipeline accuracy measures the judging
+    rules, which do not depend on the server version. The two LLM judges now run on 0.40.19 too.
+- The Ollama tray app must stay closed during runs, or it may update the server again; the pin
+  then makes runs abort rather than mix versions.
+- The demo's step commands no longer need `--allow-server-version`. The flag stays available
+  for a future auto-update, for the live demo only.

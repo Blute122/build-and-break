@@ -14,7 +14,7 @@ demo = importlib.util.module_from_spec(spec)
 sys.modules["demo_launcher"] = demo  # dataclasses look their module up here
 spec.loader.exec_module(demo)
 
-PIN, MODEL = "0.40.16", "llama3.1:8b"
+PIN, MODEL = "0.40.19", "llama3.1:8b"
 
 
 def p(port, version=None, models=()):
