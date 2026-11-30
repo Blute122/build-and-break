@@ -28,3 +28,6 @@ Thumbs.db
 .DS_Store
 .vscode/
 .idea/
+
+# College report draft (logos, team details): kept local until the team decides
+docs/report/
