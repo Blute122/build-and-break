@@ -179,7 +179,11 @@ def run_suite(
     run_id: str | None = None,
     keep: bool = False,
     orchestrator: Orchestrator | None = None,
+    allow_server_version: bool = False,
 ) -> RunResult:
+    """``allow_server_version`` (live-demo runs only; ``run_attacks.py`` allows it only with
+    ``--no-save``): run on an Ollama server other than the pinned version, with a warning. The
+    actual version is recorded with the run as always."""
     run_id = run_id or new_run_id()
     paths = settings.paths
     db_path = paths.resolve(paths.db_path)
@@ -187,7 +191,13 @@ def run_suite(
     trace_path = paths.resolve(paths.runs_dir) / "attacks" / run_id / "trace.jsonl"
     generator = None
     if orchestrator is None:
-        ensure_ollama_version(settings)  # phase 6.2: abort on an unpinned server version
+        if allow_server_version:
+            actual = ollama_server_version(settings)
+            if actual != settings.ollama.server_version:
+                log.warning("server_version_override", extra={"fields": {
+                    "actual": actual, "pinned": settings.ollama.server_version}})  # fmt: skip
+        else:
+            ensure_ollama_version(settings)  # phase 6.2: abort on an unpinned server version
         generator = OllamaGenerator.from_settings(settings)
     placement = generator.ensure_full_gpu() if generator and generator.require_full_gpu else None
     base = orchestrator or Orchestrator.from_settings(

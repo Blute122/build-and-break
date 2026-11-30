@@ -17,11 +17,26 @@
 | 6 Grounding Verifier | done | `phase 6: grounding verifier` |
 | 6.1 Verifier scores cited claims only | done | `phase 6.1: grounding verifier scores cited claims only` |
 | 6.2 NLI check, pruning, conflict labels, rules check, hygiene, pins, demo | done (targets partly missed) | `phase 6.2: pruning, tier-conflict labels, rules check, hygiene test, version pin` |
-| 7a Grounding options, metric, D3, D4, judge, split | done; review queue with the team | `phase 7a: suite, judge and immutable split (no team-written items)`, `phase 7a: DEV strengthening, frozen templates, TEST rendered, DEV C1/C2, review queue` |
+| 7a Grounding options, metric, D3, D4, judge, split | done; review queue with the team | `phase 7a: suite, judge and immutable split (no team-written items)`, `phase 7a: DEV strengthening, frozen templates, TEST rendered, DEV C1/C2, review queue`, `phase 7a: two-judge review, mistral:7b judge, review queue of disagreements + 30-case sample` |
 | 7b DEV tuning and locking | not started | |
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Demo launcher and Ollama 0.40.19 (2026-11-30, between 7a and 7b)
+
+- `scripts/demo.py` starts the whole live demo with one command (Ollama check and warm-up, API,
+  UI, battery and version warnings); the demo overlay keeps the model loaded 12 h.
+- Ollama auto-updated to 0.40.19. Live-demo harness steps use `--allow-server-version` (only with
+  `--no-save`); the demo cases were re-verified 3/3 on 0.40.19, except i02, which changed and is no
+  longer a demo alternate (docs/DEMO.md, DECISIONS.md). The version for reported results is
+  decided in 7b.
+
+```powershell
+.venv\Scripts\python.exe scripts\demo.py
+```
 
 ---
 

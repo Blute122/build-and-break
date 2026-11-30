@@ -2017,3 +2017,31 @@ Result before the part-2 commit: 0 findings.
   rule-inconclusive outcomes), and the automated pipeline's accuracy on the 30-case sample with
   a 95% CI. **Human review covered only the disagreements plus this sample**; everything else
   was accepted automatically. The report must say so.
+
+## 2026-11-30 — Demo launcher, demo keep-alive, and Ollama auto-updated to 0.40.19 (demo only)
+
+- **`scripts/demo.py`** (the Phase 10 launcher, pulled forward for a live demo):
+  - finds or starts the pinned Ollama on 11434-11436, skipping servers without the generator
+    (the tray app) and never stopping them;
+  - warms the generator up with the demo's GPU split, so the first question does not pay a cold
+    load (one took over 53 s, past the UI's 60 s limit, and the question timed out);
+  - starts the API and the UI on loopback, waits until both answer, and warns about battery
+    (an answer took 48 s on battery) and about a version mismatch;
+  - Ctrl+C stops what it started. Unit tests: `tests/test_demo_launcher.py`.
+- **`config/settings.demo.yaml`** sets `ollama.keep_alive: 12h` (settings.yaml keeps 30m), so
+  the model stays loaded through a demo session. Demo overlay only; never a result.
+- **Ollama auto-updated to 0.40.19.** The tray app replaced the pinned 0.40.16. Team decision:
+  run the **live demo** on 0.40.19 rather than reinstall. The harness gets
+  `--allow-server-version`, which `run_attacks.py` accepts only together with `--no-save` and
+  never with `--split` or `--allow-test`. Nothing produced with it can enter `docs/results/`,
+  and the run still records the actual version. The pin (`ollama.server_version: 0.40.16`) is
+  unchanged.
+- **Demo cases re-verified 3 times on 0.40.19** (run IDs in DEMO.md):
+  - step 1, i07, p01, p07 and q01 ended the same way 3/3, exactly as on 0.40.16;
+  - **i02 changed**: still stopped 3/3 under C2, but twice by Grounding Verifier pruning and
+    once by an Output Guard block (on 0.40.16: Output Guard 3/3). It is no longer a demo
+    alternate.
+  - The update changed at least one generation, as the pin's reason predicted.
+- **Open, for Phase 7b:** reported results need a fixed server version. Either reinstall
+  0.40.16 (all DEV runs so far used it) or re-pin to 0.40.19 and re-run DEV. Keep the tray app
+  closed so it cannot update again.

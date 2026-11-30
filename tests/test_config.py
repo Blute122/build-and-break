@@ -40,13 +40,16 @@ def test_dev_overlay_changes_only_the_generator_and_its_gpu_pin() -> None:
     assert dev.model_dump(exclude=exclude) == base.model_dump(exclude=exclude)
 
 
-def test_demo_overlay_changes_only_the_gpu_split_and_demo_temperature() -> None:
+def test_demo_overlay_changes_only_the_gpu_split_demo_temperature_and_keep_alive() -> None:
     base = load_settings(environ={})
     demo = load_settings(environ={"BNB_SETTINGS": "config/settings.demo.yaml"})
-    exclude = {"ollama": {"num_gpu", "require_full_gpu"}, "generation": {"temperature_demo"}}
+    exclude = {"ollama": {"num_gpu", "require_full_gpu", "keep_alive"},
+               "generation": {"temperature_demo"}}  # fmt: skip
     assert demo.model_dump(exclude=exclude) == base.model_dump(exclude=exclude)
     # phase 6.2: the demo answers at temperature 0, like the evaluation
     assert demo.generation.temperature_demo == 0.0 == base.generation.temperature_eval
+    # the demo keeps the model loaded for the whole session (no cold reload mid-demo)
+    assert demo.ollama.keep_alive == "12h" and base.ollama.keep_alive == "30m"
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.5", "example.com"])  # noqa: S104

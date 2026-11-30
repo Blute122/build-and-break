@@ -7,6 +7,10 @@ ollama:
   num_gpu:
     llama3.1:8b: 30   # 3 layers on the CPU leave about 0.4 GB of VRAM headroom; lower if needed
   require_full_gpu: false
+  # Keep the model loaded between questions for the whole demo session: a reload after 30 idle
+  # minutes once took longer than the UI's 60 s limit (a cold load from disk), and the question
+  # timed out. scripts/demo.py warms the model up with this value.
+  keep_alive: 12h
 
 generation:
   # Phase 6.2: the demo answers at temperature 0 like the evaluation, so each demo case ends the

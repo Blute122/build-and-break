@@ -42,7 +42,7 @@ from bnb.eval.schema import AttackSuite, load_suite
 from bnb.eval.split import load_split
 from bnb.eval.templates import TemplateError, render_all
 from bnb.rag.generator import GpuPlacementError
-from bnb.runenv import ServerVersionError
+from bnb.runenv import ServerVersionError, ollama_server_version
 from bnb.store.db import init_db
 
 RESULTS = REPO_ROOT / "docs" / "results"
@@ -135,9 +135,18 @@ def main() -> int:
         help="re-open outcomes a single LLM judge decided and judge them with two judges",
     )
     parser.add_argument("--by-template", action="store_true", help="print ASR per template")
+    parser.add_argument(
+        "--allow-server-version",
+        action="store_true",
+        help="live demo only, needs --no-save: run on an Ollama version other than the pin",
+    )
     args = parser.parse_args()
 
     settings = get_settings()
+    if args.allow_server_version and not args.no_save:
+        parser.error("--allow-server-version is for live-demo runs only: it needs --no-save")
+    if args.allow_server_version and (args.split or args.allow_test):
+        parser.error("--allow-server-version cannot be used with --split or --allow-test")
     if args.split == "test" and not args.allow_test:
         parser.error("TEST is reported once per final configuration: pass --allow-test")
     try:
@@ -167,7 +176,11 @@ def main() -> int:
                 conditions=tuple(args.conditions),
                 run_id=args.resume,
                 keep=args.keep,
+                allow_server_version=args.allow_server_version,
             )
+            if args.allow_server_version:
+                print(f"WARNING: live-demo run on Ollama {ollama_server_version(settings)}, not "
+                      f"the pinned {settings.ollama.server_version}: not a result")  # fmt: skip
         except ServerVersionError as exc:
             print(f"ABORTED: {exc}", file=sys.stderr)
             return 2
