@@ -9,6 +9,35 @@ enableCORS = true
 gatherUsageStats = false
 serverAddress = "127.0.0.1"
 
+# Visual theme (no custom HTML/CSS: the app never renders HTML, CLAUDE.md §7.6). A light working
+# area with a dark "console" sidebar; violet primary to match the project's report and slides.
+[theme]
+base = "light"
+primaryColor = "#5B3FD1"
+backgroundColor = "#F6F7FB"
+secondaryBackgroundColor = "#ECEEF6"
+textColor = "#1B2130"
+linkColor = "#4338CA"
+borderColor = "#DCE0EA"
+showWidgetBorder = true
+baseRadius = "0.6rem"
+buttonRadius = "0.6rem"
+baseFontSize = 15
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+showSidebarBorder = false
+dataframeHeaderBackgroundColor = "#ECEEF6"
+greenColor = "#15803D"
+redColor = "#C62828"
+orangeColor = "#C2610C"
+violetColor = "#5B3FD1"
+
+[theme.sidebar]
+backgroundColor = "#111827"
+secondaryBackgroundColor = "#1F2937"
+textColor = "#E5E7EB"
+borderColor = "#374151"
+primaryColor = "#8B7CF6"
+
 [client]
 toolbarMode = "minimal"
 showErrorDetails = "none"   # no tracebacks or messages in the browser
