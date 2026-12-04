@@ -200,11 +200,19 @@ def render() -> str:
             "only if it has no valid citation, more than half of its cited claims are removed, "
             "or nothing substantive remains (phase 6.2)."
             if get_settings().grounding.on_fail == "prune"
+            else (
+                f"**label** (phase 7b): every unsupported cited claim stays and is marked "
+                f'"{grounding.LABEL_MARK.strip()}", with the note '
+                f'"{grounding.LABEL_NOTE.format(n="N")}" at the end; nothing is '
+                "regenerated or removed, and the answer becomes the standard insufficient-evidence "
+                "answer only if it has no valid citation or none of its cited claims is supported."
+            )
+            if get_settings().grounding.on_fail == "label"
             else f"**regenerate**: regenerated {d.grounding_retries} time(s) with the "
             "strict-grounding rule, then replaced by the standard insufficient-evidence answer."
         )
         + " An answer with no claims has nothing to verify. Claim-splitting options (phase 7a; "
-        "Phase 7b decides on DEV): `grounding.lead_in_scope` = "
+        "locked in Phase 7b on DEV): `grounding.lead_in_scope` = "
         f"`{str(get_settings().grounding.lead_in_scope).lower()}` (a lead-in with its own "
         "citation also covers the plain paragraphs it introduces, up to the next citation or "
         "heading), `grounding.decompose_claims` = "

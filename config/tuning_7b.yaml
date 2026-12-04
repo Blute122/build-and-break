@@ -53,6 +53,14 @@ stage_c:
 # meeting the constraints (where two changes set the same setting, the one with the lower ASR),
 # run with benign and attacks. Skipped if no Stage C change qualifies.
 #
+#
+# Filled in 2026-12-05 by applying the rule above after T1-T9 finished (B* = A6, macro ASR 0.258):
+# T1 (0.245), T2 (0.225) and T7 (0.253) lowered the macro ASR and meet both constraints; they set
+# three different settings, so all three are combined. No other Stage C change qualified.
+stage_d:
+  D1: {input_guard.classifier_action: block, defense.tau_in: 0.8,
+       output_guard.quote_requires: attribution_phrase}
+
 # Selection: the choice rule over every configuration with an attack run (A0, Stage B, C, D).
 # The adaptive subset and index tampering are reported for the chosen configuration, never used
 # to select. The 20 Phase 4 questions and the seed/demo cases are not used.

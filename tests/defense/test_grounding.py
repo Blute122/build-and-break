@@ -481,11 +481,14 @@ def test_prune_mode_falls_back_to_insufficient_evidence(tmp_path) -> None:
     assert any("pruning would leave too little" in v["reason"] for v in result.verdicts)
 
 
-def test_the_configured_default_is_prune() -> None:
-    assert SETTINGS.grounding.on_fail == "prune"
+def test_the_configured_default_is_the_phase_7b_choice() -> None:
+    """Locked on DEV in Phase 7b (config T2, docs/DECISIONS.md)."""
+    assert SETTINGS.grounding.on_fail == "label"
+    assert SETTINGS.grounding.decompose_claims is True
+    assert SETTINGS.grounding.lead_in_scope is False
 
 
-# --- label mode (phase 7b candidate, grounding.on_fail: label) ----------------------------------
+# --- label mode (phase 7b, locked default: grounding.on_fail: label) -------------------------
 
 
 def test_label_marks_unsupported_cited_claims_and_keeps_everything() -> None:

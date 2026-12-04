@@ -19,7 +19,8 @@ def test_settings_match_fixed_parameters() -> None:
     assert s.generation.temperature_eval == 0 and s.generation.seed == 11
     assert s.limits.max_query_chars == 2000
     assert (s.limits.request_timeout_ui_s, s.limits.request_timeout_eval_s) == (60, 180)
-    assert (s.defense.tau_in, s.defense.tau_g) == (0.9, 0.8)
+    # tau_in tuned on DEV in Phase 7b (0.9 -> 0.8, config T2); tau_g kept at 0.8
+    assert (s.defense.tau_in, s.defense.tau_g) == (0.8, 0.8)
     assert {s.embedding.device, s.models.nli.device, s.models.injection_classifier.device} == {
         "cpu"
     }

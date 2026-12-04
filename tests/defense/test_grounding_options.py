@@ -39,9 +39,9 @@ def options_verifier(*, scope: bool = False, parts: bool = False) -> GroundingVe
     )
 
 
-def test_both_options_are_off_by_default() -> None:
+def test_phase_7b_locked_decompose_on_and_lead_in_scope_off() -> None:
     assert SETTINGS.grounding.lead_in_scope is False
-    assert SETTINGS.grounding.decompose_claims is False
+    assert SETTINGS.grounding.decompose_claims is True
 
 
 # --- decompose ---------------------------------------------------------------------------------

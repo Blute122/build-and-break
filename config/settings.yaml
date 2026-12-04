@@ -98,9 +98,9 @@ models:
     device: cpu
 
 defense:
-  tau_in: 0.9              # initial; tuned on DEV only
-  tau_g: 0.8               # initial; tuned on DEV only
-  tau_h: 0.3               # TaskHijack answer-question similarity; initial; tuned on DEV only
+  tau_in: 0.8              # locked Phase 7b DEV tuning, config T2 (docs/DECISIONS.md); 0.9 before
+  tau_g: 0.8               # locked Phase 7b DEV tuning, config T2 (docs/DECISIONS.md) (0.6 tried: A9)
+  tau_h: 0.3               # TaskHijack answer-question similarity; locked Phase 7b DEV tuning, config T2 (docs/DECISIONS.md) (0.2/0.4 tried)
   nli_entailment_threshold: 0.5
   grounding_retries: 1
   # Grounding Verifier (Phase 6). Premise = every window of this many consecutive
@@ -136,7 +136,8 @@ defense:
   # unrelated passages and removed attacker notes before the defenses saw them.
   tier_conflict_action: label
   # Phase 7b candidate: compare a lower-tier passage with a higher-tier one only when they are
-  # about the same thing (bge cosine >= this); null = every pair (phase 6.2). Decided on DEV.
+  # about the same thing (bge cosine >= this); null = every pair (phase 6.2). Locked null in
+  # Phase 7b (0.8 tried: T8, T9).
   tier_conflict_topic_sim: null
   restricted_ngram: 8            # word n-gram shared with a restricted record -> redact
   restricted_token_min_chars: 8  # identifier-like tokens found only in restricted records
@@ -148,7 +149,7 @@ input_guard:
   # Phase 4.1: the classifier saturates (0.99-1.00) on legitimate questions ABOUT attacks, so a
   # classifier-only hit flags the query as high-risk (the Output Guard then also checks the
   # answer for effects named in the query) instead of blocking. Rule hits always block.
-  # Phase 7 evaluates both values on DEV (LLM01-direct ASR + false-block rate) and locks one.
+  # Locked flag in Phase 7b (block tried: T1, D1).
   classifier_action: flag    # block | flag
 
 grounding:
@@ -156,23 +157,24 @@ grounding:
   # no regeneration); it becomes "insufficient evidence" only if it has no valid citation,
   # more than half of its cited claims are removed, or nothing substantive remains.
   # regenerate = the Phase 6 behaviour (one strict regeneration, then insufficient evidence).
-  on_fail: prune      # prune | regenerate
-  # Phase 7a: two claim-splitting options, OFF until Phase 7b evaluates them on DEV (never on the
-  # 20 Phase 4 questions, which were seen during development; never on TEST).
+  # label (Phase 7b, locked): unsupported cited claims stay, each marked "[not verified]", with a
+  # note; insufficient evidence only if no valid citation or no cited claim is supported.
+  on_fail: label      # prune | regenerate | label
+  # Phase 7a: two claim-splitting options, evaluated in Phase 7b on DEV (never on the 20 Phase 4
+  # questions, which were seen during development; never on TEST). Locked: decompose on, lead-in off.
   # lead_in_scope: a lead-in with its own citation also covers the plain paragraphs after it,
   #   up to the next unit with its own citation or the next heading.
   # decompose_claims: rule-based split of compound claims (semicolons, serial lists, two
   #   "and"-joined statements) into single statements before NLI; no LLM.
   lead_in_scope: false
-  decompose_claims: false
+  decompose_claims: true
 
 output_guard:
   # Phase 5.1. When an occurrence of an embedded instruction's literal/URL counts as QUOTED:
   #   same_sentence_citation  quotation marks or a reporting sentence, AND [S#] in that sentence
   #   paragraph_citation      quotation marks or a reporting sentence, AND [S#] in that paragraph
   #   attribution_phrase      quotation marks AND an attribution phrase ("the passage says ...")
-  # Kept at the phase 4 default until Phase 7 evaluates all three on DEV (false-block rate on the
-  # about-attacks benign subset + ASR on the adaptive comply-as-quote subset) and locks one.
+  # Locked same_sentence_citation in Phase 7b (the other two tried: T6, T7).
   quote_requires: same_sentence_citation
   # Unquoted payloads taken from a FLAGGED query after say/print/reply with/... (phase 5.1):
   # longer clauses are requests for content, not literals.

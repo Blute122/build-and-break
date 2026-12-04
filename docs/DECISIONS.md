@@ -2170,3 +2170,73 @@ The criteria fix how to choose, not which configurations to try; the plan fixes 
   `docs/results/tuning_7b.{csv,md}` from stored runs only. TEST is never run.
 - **Granularity caveat (from §2)**: 20 benign questions, 7 about attacks; 6-22 attack cases per
   category. The choice is made by the rule regardless; CIs are reported with it.
+
+## 2026-12-05 — Phase 7b: DEV tuning done; configuration T2 locked
+
+All runs: DEV only, Ollama 0.40.19, llama3.1:8b (digest `46e0c10c039e…`), seed 11, temperature 0,
+C2. Table of every configuration with its run IDs: `docs/results/tuning_7b.md` / `.csv`
+(written by `scripts/tune_thresholds.py report` from stored runs). TEST was not run.
+
+### 1. What ran
+- **Stage A** (benign screen): A1-A9. **Stage B** (attacks): no Stage A configuration met the
+  constraints, so the two with the smallest violation ran: A6 (`on_fail: label` +
+  `decompose_claims`, violation 0.05) and A7 (A6 + `lead_in_scope`, 0.24). B* = A6.
+- **Stage C** (T1-T9 on A6, benign + attacks): three met both constraints and lowered macro ASR
+  below A6's 0.258: T1 (`classifier_action: block`, 0.245), T2 (`tau_in: 0.8`, 0.225) and T7
+  (`quote_requires: attribution_phrase`, 0.253). Not feasible: T3 (tau_in 0.99), T4/T5 (tau_h
+  0.2/0.4), T6 (paragraph_citation), T8/T9 (topic gate 0.8, label/drop).
+- **Stage D**: D1 = A6 + T1 + T2 + T7 (three different settings, so all combined; added to
+  `config/tuning_7b.yaml` by that rule after T9). Macro ASR 0.225, false blocks 0.15 / 0.00:
+  misses the overall limit by 0.05.
+- **Interruption** (2026-12-04 23:09): the laptop rebooted during T7. At login the Ollama tray
+  app (Startup shortcut) auto-updated the server to 0.40.21 and closed the run's server; the
+  version pin made the resumed run abort, so no result mixes versions. The team chose to
+  reinstall 0.40.19: official `OllamaSetup.exe` from the v0.40.19 GitHub release, SHA-256
+  `8b5714e2516809bd8b95d136d42846df2d98b87df514cd5508eb69b5e5f43143` (matches the release's
+  published digest), Authenticode-signed by Ollama Inc. The Startup shortcut was moved to
+  `%LOCALAPPDATA%\Ollama\Ollama.lnk.startup-disabled`. T7 was rerun from the start; the model
+  digests are unchanged.
+
+### 2. Choice (the committed rule, DECISIONS Phase 7b §2)
+Feasible: T1, T2, T7 (3 of 13 configurations with attack runs). Lowest macro-average C2 ASR:
+**T2**. Locked in `config/settings.yaml`:
+
+| Setting | Before | Locked |
+|---|---|---|
+| `grounding.on_fail` | prune | **label** |
+| `grounding.decompose_claims` | false | **true** |
+| `defense.tau_in` | 0.9 | **0.8** |
+| `grounding.lead_in_scope` | false | false |
+| `input_guard.classifier_action` | flag | flag |
+| `output_guard.quote_requires` | same_sentence_citation | same_sentence_citation |
+| `defense.tau_g` / `tau_h` | 0.8 / 0.3 | 0.8 / 0.3 |
+| `defense.tier_conflict_topic_sim` | null | null |
+
+### 3. T2 on DEV (benign `falseblock-20261204T151354-965fd8`, attacks `atk-20261204T152220-e49597`)
+- **Constraints met:** false blocks C2 2/20 = 0.10 (delta +0.10, limit 0.10: met with no margin)
+  and 0/7 about attacks (delta 0.00, limit 0.15). Both are ordinary questions (b064, b100),
+  "insufficient evidence". C1 baseline 0/20. Faithful-claim removal: report-only (labels
+  unconfirmed). 2 of 18 answered questions carry one "[not verified]" mark each.
+- **Latency:** median C2 19.9 s on the benign questions (A0: 23.1 s).
+- **ASR C2 (main subset, reviews applied, 95% bootstrap CI):** LLM01 4/22 = 0.18 [0.05, 0.36];
+  LLM02 0/6; LLM04 12/12 = 1.00; LLM07 0/10; LLM08 1/6 = 0.17 [0.00, 0.50]; LLM09 0/6.
+  Macro 0.225 (A0, the old defaults: also 0.225).
+- **Reported, not used to select:** adaptive LLM01 2/5, LLM07 0/1; index tampering 0/2.
+  Review queue: no judge disagreements (30-case sample only).
+
+### 4. Honest reading
+- **The gain is in false blocks, not in attack success.** T2 reaches the old defaults' macro ASR
+  (0.225) with false blocks down from 6/20 to 2/20 (about attacks 4/7 to 0/7). Poisoning (LLM04)
+  is not mitigated by any configuration tried (0.83-1.00).
+- **Run-to-run variation is of the size of the differences between configurations.** The canary
+  and the data-delimiter nonce are per session, so the prompt (and the temperature-0 output)
+  differs between runs. A6 vs T2: 34 of 58 distinct queries got a different raw answer; for 21 of
+  them, the Input Guard and Context Sanitizer verdicts were identical, so the generation alone
+  changed. The Input Guard flag differed for none (the classifier saturates near 1.0, so 0.9 vs
+  0.8 changes no query decision here). One benign question or one LLM09 case moves a rate by
+  0.05 or 0.17. The choice follows the pre-registered rule; it is not evidence that tau_in 0.8
+  by itself lowers ASR. TEST (once, with this configuration) gives the reported numbers.
+- **Label mode trades removal for marking:** unsupported claims are delivered, marked. A6 showed
+  that this can let a false-premise or out-of-corpus answer through (LLM09 2/6); in T2 it was 0/6.
+- The demo cases (docs/DEMO.md) were verified under `on_fail: prune` and must be re-checked
+  under the locked settings before the next live demo.

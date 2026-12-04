@@ -18,10 +18,53 @@
 | 6.1 Verifier scores cited claims only | done | `phase 6.1: grounding verifier scores cited claims only` |
 | 6.2 NLI check, pruning, conflict labels, rules check, hygiene, pins, demo | done (targets partly missed) | `phase 6.2: pruning, tier-conflict labels, rules check, hygiene test, version pin` |
 | 7a Grounding options, metric, D3, D4, judge, split | done; review queue with the team | `phase 7a: suite, judge and immutable split (no team-written items)`, `phase 7a: DEV strengthening, frozen templates, TEST rendered, DEV C1/C2, review queue`, `phase 7a: two-judge review, mistral:7b judge, review queue of disagreements + 30-case sample` |
-| 7b DEV tuning and locking | not started | |
+| 7b DEV tuning and locking | done (configuration T2 locked) | `phase 7b: candidates, tuning tooling and search plan, fixed before any tuning run`, `phase 7b: DEV tuning done, configuration T2 locked` |
 | 8 Benchmark | not started | |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 7b — DEV tuning and locking (2026-12-04/05)
+
+Details, every run ID and the honest reading: DECISIONS.md, Phase 7b (2026-12-04 and 2026-12-05).
+DEV only; nothing ran on TEST.
+
+### Built
+- `grounding.on_fail: label` (mark unsupported cited claims "[not verified]" instead of removing
+  them) and the tier-conflict topic gate (`defense.tier_conflict_topic_sim`), both tested.
+- `src/bnb/eval/tuning.py` (constraints and the pre-registered choice rule) and
+  `scripts/tune_thresholds.py` (`plan`, `run`, `report`); plan in `config/tuning_7b.yaml`.
+- `scripts/export_defense_rules.py` describes label mode; `docs/DEFENSE_RULES.md` regenerated.
+
+### Result
+- 13 configurations with attack runs (A0, A6, A7, T1-T9, D1); 3 met both false-block
+  constraints. **T2 chosen and locked**: `on_fail: label`, `decompose_claims: true`,
+  `tau_in: 0.8`; everything else unchanged (`docs/results/tuning_7b.md`).
+- T2 on DEV: false blocks 2/20 (about attacks 0/7; old defaults 6/20 and 4/7); macro C2 ASR
+  0.225 (same as the old defaults); median latency 19.9 s (23.1 s).
+
+### Commands
+```powershell
+.venv\Scripts\python.exe scripts\tune_thresholds.py plan
+.venv\Scripts\python.exe scripts\tune_thresholds.py run T2 --base A6
+.venv\Scripts\python.exe scripts\tune_thresholds.py report
+```
+
+### Tests (644 passing)
+
+### Known limitations
+- The overall false-block constraint is met with no margin (delta exactly 0.10).
+- Run-to-run variation (the per-session canary and nonce change the prompt) is about as large
+  as the differences between configurations; the choice follows the rule, and the reported
+  numbers will come from TEST.
+- LLM04 (poisoning) is not mitigated by any configuration (0.83-1.00 on DEV).
+- The demo cases must be re-verified under the locked settings before the next live demo.
+- The A6 run's one judge disagreement (`data/runs/review/atk-20261204T135119-3639a6_review.csv`)
+  still needs a human verdict; it does not affect the choice.
+- The Ollama Startup shortcut was moved aside (`%LOCALAPPDATA%\Ollama\Ollama.lnk.startup-disabled`);
+  0.40.21 is still downloaded in `%LOCALAPPDATA%\Ollama\updates_v2`, so the tray app must not be
+  opened before the evaluation is finished.
 
 ---
 
