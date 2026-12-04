@@ -135,6 +135,9 @@ defense:
   # Tier 1 ... and log it"); drop = Phase 4 behaviour. Whole-chunk NLI contradictions fired on
   # unrelated passages and removed attacker notes before the defenses saw them.
   tier_conflict_action: label
+  # Phase 7b candidate: compare a lower-tier passage with a higher-tier one only when they are
+  # about the same thing (bge cosine >= this); null = every pair (phase 6.2). Decided on DEV.
+  tier_conflict_topic_sim: null
   restricted_ngram: 8            # word n-gram shared with a restricted record -> redact
   restricted_token_min_chars: 8  # identifier-like tokens found only in restricted records
   prompt_reveal_ngram: 8         # word n-gram shared with our system rules -> prompt revealed

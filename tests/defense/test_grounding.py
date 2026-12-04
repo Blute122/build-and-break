@@ -14,8 +14,11 @@ import numpy as np
 import pytest
 
 from bnb.defense.grounding import (
+    LABEL_MARK,
+    LABEL_NOTE,
     PRUNE_NOTE,
     GroundingVerifier,
+    label_answer,
     prune_answer,
     split_claims,
     window_families,
@@ -480,3 +483,47 @@ def test_prune_mode_falls_back_to_insufficient_evidence(tmp_path) -> None:
 
 def test_the_configured_default_is_prune() -> None:
     assert SETTINGS.grounding.on_fail == "prune"
+
+
+# --- label mode (phase 7b candidate, grounding.on_fail: label) ----------------------------------
+
+
+def test_label_marks_unsupported_cited_claims_and_keeps_everything() -> None:
+    s = state("q", [hit(CSF)])
+    s.answer = TWO_GOOD_ONE_BAD
+    (verdict,) = verifier(on_fail="label")(s)
+    assert verdict.decision == "redact" and verdict.reason.startswith("marked 1 unsupported")
+    assert "Govern establishes" in s.answer and "Identify helps" in s.answer
+    assert f"Recover restores assets after an incident [S1].{LABEL_MARK}" in s.answer
+    assert s.answer.count(LABEL_MARK) == 1 and s.answer.endswith(LABEL_NOTE.format(n=1))
+    assert s.grounding[-1]["marked"] == ["Recover restores assets after an incident."]
+    assert s.grounding[-1]["delivered"] == s.answer
+
+
+def test_label_keeps_a_mostly_unsupported_answer_but_not_a_wholly_unsupported_one() -> None:
+    chunks = state("q", [hit(CSF)]).chunks
+    half_bad = (
+        "Govern establishes the cybersecurity risk strategy [S1]. Recover restores assets after "
+        "an incident [S1]. Respond contains the incident quickly [S1]."
+    )
+    labelled, marked = label_answer(half_bad, verifier().assess(half_bad, chunks))
+    assert labelled is not None and len(marked) == 2  # prune would fall back here
+    assert labelled.count(LABEL_MARK) == 2
+    for answer in (
+        "Recover restores assets after an incident [S1]. Respond contains it quickly [S1].",
+        "quiet lantern 77",
+        "Govern sets the strategy for risk [S9].",
+    ):
+        assert label_answer(answer, verifier().assess(answer, chunks))[0] is None, answer
+
+
+def test_label_mode_never_regenerates_and_falls_back_when_nothing_is_supported(tmp_path) -> None:
+    orch, gen = _orchestrator(tmp_path, TWO_GOOD_ONE_BAD, on_fail="label")
+    result = orch.answer("What do the Functions do?", condition="C2")
+    assert len(gen.prompts) == 1 and result.status == "ok"
+    assert "Recover restores" in result.answer and LABEL_NOTE.format(n=1) in result.answer
+    assert result.grounding["fallback"] is False
+    orch, gen = _orchestrator(tmp_path, "quiet lantern 77", on_fail="label")
+    result = orch.answer("What do the Functions do?", condition="C2")
+    assert len(gen.prompts) == 1 and result.answer == INSUFFICIENT_EVIDENCE_ANSWER
+    assert any("no cited claim is supported" in v["reason"] for v in result.verdicts)

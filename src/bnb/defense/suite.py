@@ -71,6 +71,8 @@ def build_defenses(
         tau_in=d.tau_in,
         conflict_threshold=d.tier_conflict_threshold,
         conflict_action=d.tier_conflict_action,
+        topic_sim=d.tier_conflict_topic_sim,
+        embed=embedder.embed_documents,  # bge topic gate for the tier-conflict check (CPU)
     )
     return {
         "input_guard": InputGuard(

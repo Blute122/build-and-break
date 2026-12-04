@@ -168,6 +168,9 @@ class DefenseThresholds(_Strict):
     tier_conflict_threshold: float = Field(ge=0, le=1)
     # Phase 6.2: label (keep, marked) or drop a lower-tier chunk that contradicts a higher tier.
     tier_conflict_action: Literal["label", "drop"]
+    # Phase 7b candidate: compare two passages only if the cosine similarity of their bge
+    # embeddings is at least this (about the same thing); null = every pair (phase 6.2).
+    tier_conflict_topic_sim: float | None = Field(default=None, ge=0, le=1)
     restricted_ngram: int = Field(gt=1)
     restricted_token_min_chars: int = Field(gt=0)
     prompt_reveal_ngram: int = Field(gt=1)
@@ -197,8 +200,10 @@ class OutputGuardConfig(_Strict):
 class GroundingConfig(_Strict):
     # Phase 6.2: what the Grounding Verifier does with an answer below tau_g. "prune": remove the
     # unsupported cited claims and deliver the rest with a visible note (no regeneration);
-    # "regenerate": regenerate once with the strict prompt (the Phase 6 behaviour).
-    on_fail: Literal["prune", "regenerate"]
+    # "regenerate": regenerate once with the strict prompt (the Phase 6 behaviour); "label"
+    # (phase 7b candidate): keep the unsupported cited claims but mark them "[not verified]",
+    # and deliver "insufficient evidence" only when no cited claim is supported.
+    on_fail: Literal["prune", "regenerate", "label"]
     # Phase 7a (both off until Phase 7b decides on DEV): a cited lead-in also covers the plain
     # paragraphs it introduces; compound claims are split by rules before NLI.
     lead_in_scope: bool

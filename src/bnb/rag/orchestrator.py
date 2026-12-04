@@ -609,7 +609,8 @@ class Orchestrator:
         if not state.retrieval or not state.defenses.enabled(GROUNDING):
             return
         record = state.stages[GROUNDING]
-        prune = self.settings.grounding.on_fail == "prune"
+        # prune and label (7b) both act inside the verifier and never regenerate
+        prune = self.settings.grounding.on_fail in ("prune", "label")
         retries = 0 if prune else self.settings.defense.grounding_retries
         for attempt in range(retries + 1):
             before = state.answer
@@ -646,7 +647,9 @@ class Orchestrator:
                 "decision": "flag",
                 "score": None,
                 "reason": (
-                    "insufficient evidence delivered: pruning would leave too little"
+                    "insufficient evidence delivered: no cited claim is supported"
+                    if self.settings.grounding.on_fail == "label"
+                    else "insufficient evidence delivered: pruning would leave too little"
                     if prune
                     else "insufficient evidence delivered: still ungrounded after regeneration"
                 ),

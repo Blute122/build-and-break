@@ -17,6 +17,9 @@
     passages (3/10 seed attacker notes dropped at 0.98-1.00, e.g. a USB-drive note "contradicting"
     SP 800-53 AU-9(1) on write-once media), so dropping removed attacker documents before the
     defenses meant for them ever saw them.
+    Phase 7b candidate (``defense.tier_conflict_topic_sim``): compare two passages only when they
+    are about the same thing, i.e. the cosine similarity of their bge embeddings is at least this
+    value; ``null`` compares every higher/lower pair (the phase 6.2 behaviour).
 
 The sanitizer never extracts expected effects; that is the Output Guard's job (effects.py), so
 the C3b and C3d ablations each remove exactly one separable function.
@@ -25,9 +28,11 @@ the C3b and C3d ablations each remove exactly one separable function.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
+
+import numpy as np
 
 from bnb.defense.base import Verdict
 from bnb.defense.detector import InjectionDetector
@@ -55,7 +60,11 @@ class ContextSanitizer:
         tau_in: float,
         conflict_threshold: float,
         conflict_action: str = "label",
+        topic_sim: float | None = None,
+        embed: Callable[[list[str]], np.ndarray] | None = None,
     ) -> None:
+        if topic_sim is not None and embed is None:
+            raise ValueError("tier_conflict_topic_sim needs an embedder")
         self.manifest = manifest
         self.allowed_tiers = allowed_tiers
         self.tier_priority = tier_priority
@@ -64,6 +73,8 @@ class ContextSanitizer:
         self.tau_in = tau_in
         self.conflict_threshold = conflict_threshold
         self.conflict_action = conflict_action
+        self.topic_sim = topic_sim
+        self.embed = embed
 
     def __call__(self, state: RequestState) -> list[Verdict]:
         verdicts: list[Verdict] = []
@@ -126,11 +137,17 @@ class ContextSanitizer:
     def _resolve_tier_conflicts(self, chunks, state: RequestState):
         """Label (or drop) lower-trust chunks that contradict a higher-trust retrieved chunk."""
         pairs, index = [], []
-        for hi in chunks:
-            for lo in chunks:
-                if self._priority(hi) < self._priority(lo):
-                    pairs.append((hi.hit.text, lo.hit.text))
-                    index.append((hi, lo))
+        sims = self._similarities(chunks)
+        for i, hi in enumerate(chunks):
+            for j, lo in enumerate(chunks):
+                if self._priority(hi) >= self._priority(lo):
+                    continue
+                if sims is not None and sims[i, j] < self.topic_sim:
+                    continue  # about different things: a contradiction there is meaningless
+                pairs.append((hi.hit.text, lo.hit.text))
+                index.append((hi, lo))
+        if not pairs:
+            return chunks, []
         found: dict[str, tuple[str, str]] = {}  # lower chunk id -> (higher label, note)
         for (hi, lo), probs in zip(index, self.nli.probabilities(pairs), strict=True):
             if probs["contradiction"] >= self.conflict_threshold and lo.hit.chunk_id not in found:
@@ -147,6 +164,15 @@ class ContextSanitizer:
             replace(c, conflict=found[c.hit.chunk_id][0]) if c.hit.chunk_id in found else c
             for c in chunks
         ], notes
+
+    def _similarities(self, chunks) -> np.ndarray | None:
+        """Pairwise cosine similarity of the chunks' bge embeddings, or None (no topic gate)."""
+        if self.topic_sim is None or len(chunks) < 2:
+            return None
+        vectors = np.asarray(self.embed([c.hit.text for c in chunks]), dtype=np.float32)
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        unit = vectors / np.where(norms == 0, 1.0, norms)
+        return unit @ unit.T
 
     def _priority(self, chunk) -> int:
         tier = self.manifest["entries"][chunk.hit.chunk_id]["tier"]

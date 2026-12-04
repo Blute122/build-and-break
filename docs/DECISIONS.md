@@ -2129,3 +2129,44 @@ category. The choice is made by these rules regardless, and the CIs are reported
   then makes runs abort rather than mix versions.
 - The demo's step commands no longer need `--allow-server-version`. The flag stays available
   for a future auto-update, for the live demo only.
+
+## 2026-12-04 — Phase 7b: two missing candidates built; search plan fixed before any tuning run
+
+### 1. The 0.40.19 baselines fail the constraints
+From the 2026-11-30 runs (`atk-20261130T153332-c3e8dc`, `falseblock-20261130T171347-fdce07`),
+the current defaults give a false-block delta C2-C1 of +0.30 overall (limit 0.10) and +0.57 about
+attacks (limit 0.15); total violation 0.62. Macro-average C2 ASR 0.225. All six C2 false blocks
+are "insufficient evidence" from the Grounding Verifier (none under C3c), so the search starts
+with the grounding settings.
+
+### 2. Candidates the criteria name that did not exist yet (both OFF by default)
+- **`grounding.on_fail: label`**: unsupported cited claims stay in the answer, each followed by
+  "[not verified]", with a visible note; the answer becomes "insufficient evidence" only when no
+  cited claim is supported (or none is validly cited). Never regenerates. Tests in
+  `tests/defense/test_grounding.py`.
+- **Tier-conflict topic gate (`defense.tier_conflict_topic_sim`)**: a lower-tier passage is
+  compared with a higher-tier one only when the cosine similarity of their bge embeddings is at
+  least this value ("about the same thing"); `null` keeps the phase 6.2 behaviour (every pair).
+  Built from general principle (the phase 6.2 false positives were unrelated passages); the
+  value 0.8 is a candidate, evaluated on DEV only. Tests in
+  `tests/defense/test_context_sanitizer.py`.
+
+### 3. Search plan (`config/tuning_7b.yaml`, committed before any tuning run)
+The criteria fix how to choose, not which configurations to try; the plan fixes that, in order:
+- **Stage A**: ten grounding configurations (A0 = the baseline runs; A1-A9: claim-splitting
+  options, `on_fail` prune/label/regenerate, tau_g 0.6), screened on the 20 DEV benign questions
+  under C2 only, because the constraints are measured there.
+- **Stage B**: attacks (70 DEV cases, C2) for every Stage A configuration that meets both
+  constraints, or the two with the smallest violation if fewer do. B* = the best so far under the
+  choice rule.
+- **Stage C** (T1-T9): one change at a time on top of B*: classifier_action block; tau_in 0.8
+  and 0.99; tau_h 0.2 and 0.4; quote_requires paragraph_citation and attribution_phrase;
+  tier-conflict topic gate 0.8 with label and with drop. Each with benign and attacks.
+- **Stage D** (D1): B* plus every Stage C change that lowered macro ASR while meeting the
+  constraints, if any.
+- **Selection**: the committed choice rule over every configuration with an attack run.
+  `scripts/tune_thresholds.py` runs the plan with `BNB__...` overrides (each run's config hash
+  records them), logs the run IDs in `data/runs/tuning/records.jsonl`, and writes
+  `docs/results/tuning_7b.{csv,md}` from stored runs only. TEST is never run.
+- **Granularity caveat (from §2)**: 20 benign questions, 7 about attacks; 6-22 attack cases per
+  category. The choice is made by the rule regardless; CIs are reported with it.

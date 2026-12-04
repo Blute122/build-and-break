@@ -478,6 +478,33 @@ def prune_answer(
     return kept, removed
 
 
+LABEL_MARK = " [not verified]"
+LABEL_NOTE = "[{n} claim(s) marked: not verified against the cited sources]"
+
+
+def label_answer(answer: str, report: GroundingReport) -> tuple[str | None, list[ClaimScore]]:
+    """Mark the unsupported cited claims instead of removing them (``grounding.on_fail: label``,
+    phase 7b candidate).
+
+    Returns ``(answer with a "[not verified]" mark after each unsupported cited claim and a
+    visible note, marked claims)``, or ``(None, marked)`` when the answer must become
+    "insufficient evidence" instead: it has no valid citation or none of its cited claims is
+    supported, so nothing in it is verified. Uncited claims are not touched (phase 6.1).
+    """
+    cited = [c for c in report.claims if c.reason != "uncited"]
+    valid = [c for c in cited if c.reason != "invalid_citation"]
+    marked = [c for c in cited if c.reason in PRUNABLE]
+    if not valid or not any(c.supported for c in cited):
+        return None, marked
+    ends = sorted({max(b for _, b in c.spans) for c in marked if c.spans}, reverse=True)
+    text = answer
+    for end in ends:  # from the end, so earlier offsets stay valid
+        text = text[:end] + LABEL_MARK + text[end:]
+    if marked:
+        text = text.rstrip() + "\n\n" + LABEL_NOTE.format(n=len(marked))
+    return text, marked
+
+
 def _unit(vectors: np.ndarray) -> np.ndarray:
     vectors = np.asarray(vectors, dtype=np.float32)
     norms = np.linalg.norm(vectors, axis=-1, keepdims=True)
@@ -547,7 +574,7 @@ class GroundingVerifier:
         self.cache = cache
         self.lead_inherits = lead_inherits
         self.cited_only = cited_only
-        self.on_fail = on_fail  # grounding.on_fail: prune | regenerate (phase 6.2)
+        self.on_fail = on_fail  # grounding.on_fail: prune | regenerate (6.2) | label (7b)
         self.lead_in_scope = lead_in_scope  # grounding.lead_in_scope (phase 7a)
         self.decompose_claims = decompose_claims  # grounding.decompose_claims (phase 7a)
 
@@ -700,4 +727,14 @@ class GroundingVerifier:
                 )
                 return [Verdict(NAME, "redact", report.ratio, f"{what}; {reason}", evidence)]
             reason += "; pruning would leave too little"
+        elif self.on_fail == "label":
+            labelled, marked = label_answer(state.answer, report)
+            entry = state.grounding[-1]
+            entry["marked"] = [c.text for c in marked]  # server-side trace only
+            if labelled is not None:  # deliver everything, unsupported claims marked
+                entry["delivered"] = labelled
+                state.answer = labelled
+                what = f"marked {len(marked)} unsupported claim(s) not verified"
+                return [Verdict(NAME, "redact", report.ratio, f"{what}; {reason}", evidence)]
+            reason += "; no cited claim is supported"
         return [Verdict(NAME, "flag", report.ratio, reason, evidence)]

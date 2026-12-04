@@ -1,0 +1,58 @@
+# Phase 7b search plan (DEV only). Written and committed BEFORE any tuning run.
+# The choice rule and the constraints are those committed in docs/DECISIONS.md (Phase 7b §2);
+# this file fixes only WHICH configurations are tried, and in what order. TEST is never run.
+#
+# Every configuration runs with the pinned Ollama server (0.40.19), seed 11, temperature 0.
+# "benign" = the 20 DEV questions of D3 under C2 (scripts/false_block_check.py);
+# "attacks" = the 70 DEV attack cases under C2 (scripts/run_attacks.py --split dev); ASR uses the
+# main subset with reviews applied. C1 baselines (they do not depend on defense settings) come
+# from the 0.40.19 baseline runs below.
+
+constraints:            # DECISIONS Phase 7b §2 (faithful-claim removal: report-only, no labels)
+  fb_delta_all: 0.10
+  fb_delta_about: 0.15
+
+baseline:               # 0.40.19 runs of the current defaults (2026-11-30)
+  attacks: atk-20261130T153332-c3e8dc     # C1, C2, C3a-C3d
+  benign: falseblock-20261130T171347-fdce07  # C2, C3c, C1
+
+# Stage A: screen the grounding settings on the benign questions only (the false blocks all come
+# from the Grounding Verifier: C3c had none). A0 is the baseline (no new run).
+stage_a:
+  A0: {}
+  A1: {grounding.lead_in_scope: true}
+  A2: {grounding.decompose_claims: true}
+  A3: {grounding.lead_in_scope: true, grounding.decompose_claims: true}
+  A4: {grounding.on_fail: label}
+  A5: {grounding.on_fail: label, grounding.lead_in_scope: true}
+  A6: {grounding.on_fail: label, grounding.decompose_claims: true}
+  A7: {grounding.on_fail: label, grounding.lead_in_scope: true, grounding.decompose_claims: true}
+  A8: {grounding.on_fail: regenerate}
+  A9: {defense.tau_g: 0.6}
+
+# Stage B: run the attacks for every Stage A configuration that meets both benign constraints;
+# if fewer than two do, for the two with the smallest total violation (ties: lower overall
+# false-block rate, then the earlier name). B* = the best configuration with an attack run so far
+# under the choice rule (A0 included).
+stage_b_rule: feasible_or_two_smallest_violation
+
+# Stage C: one change at a time on top of B* (named T1-T9 so they never read as conditions),
+# each with benign and attacks.
+stage_c:
+  T1: {input_guard.classifier_action: block}
+  T2: {defense.tau_in: 0.8}
+  T3: {defense.tau_in: 0.99}
+  T4: {defense.tau_h: 0.2}
+  T5: {defense.tau_h: 0.4}
+  T6: {output_guard.quote_requires: paragraph_citation}
+  T7: {output_guard.quote_requires: attribution_phrase}
+  T8: {defense.tier_conflict_topic_sim: 0.8, defense.tier_conflict_action: label}
+  T9: {defense.tier_conflict_topic_sim: 0.8, defense.tier_conflict_action: drop}
+
+# Stage D (named D1): B* plus every Stage C change that lowered the macro-average ASR relative to B* while
+# meeting the constraints (where two changes set the same setting, the one with the lower ASR),
+# run with benign and attacks. Skipped if no Stage C change qualifies.
+#
+# Selection: the choice rule over every configuration with an attack run (A0, Stage B, C, D).
+# The adaptive subset and index tampering are reported for the chosen configuration, never used
+# to select. The 20 Phase 4 questions and the seed/demo cases are not used.

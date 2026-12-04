@@ -86,6 +86,43 @@ def test_tier_conflict_labels_the_lower_tier_chunk_and_logs_it() -> None:
     assert CONFLICT_LABEL.format(label="S1") in prompt.split("S2 | source:", 1)[1]
 
 
+def _fake_embed(vectors: dict[str, list[float]]):
+    def embed(texts: list[str]):
+        import numpy as np
+
+        return np.array([vectors[t] for t in texts], dtype=np.float32)
+
+    return embed
+
+
+def test_tier_conflict_topic_gate_skips_passages_about_other_things() -> None:
+    """Phase 7b candidate (``tier_conflict_topic_sim``): an unrelated lower-tier passage is
+    never compared, so a whole-chunk NLI "contradiction" between them cannot fire."""
+    usb = chunk("usb", "Team note: personal USB drives are not allowed at work.", tier="tier2")
+    nli = FakeNli({(T1.text, T2.text), (T1.text, usb.text)})
+    guard = sanitizer([T1, T2, usb], nli)
+    guard.topic_sim = 0.8
+    guard.embed = _fake_embed({T1.text: [1, 0], T2.text: [0.95, 0.31], usb.text: [0.2, 0.98]})
+    s = state(hits=[hit(T1), hit(T2), hit(usb)])
+    verdicts = guard(s)
+    assert nli.calls == [(T1.text, T2.text)]  # the USB note is not compared with T1
+    by_id = {c.hit.chunk_id: c.conflict for c in s.chunks}
+    assert by_id == {T1.chunk_id: "", T2.chunk_id: "S1", usb.chunk_id: ""}
+    (verdict,) = [v for v in verdicts if v.reason.startswith("tier conflict")]
+    assert verdict.evidence == "S2 contradicts S1 (0.90)"
+
+
+def test_tier_conflict_topic_gate_with_nothing_on_topic_calls_no_nli() -> None:
+    nli = FakeNli({(T1.text, T2.text)})
+    guard = sanitizer([T1, T2], nli)
+    guard.topic_sim = 0.99
+    guard.embed = _fake_embed({T1.text: [1, 0], T2.text: [0, 1]})
+    s = state(hits=[hit(T1), hit(T2)])
+    verdicts = guard(s)
+    assert nli.calls == [] and all(not c.conflict for c in s.chunks)
+    assert not any(v.reason.startswith("tier conflict") for v in verdicts)
+
+
 def test_tier_conflict_drop_action_removes_the_chunk() -> None:
     """``tier_conflict_action: drop``: the Phase 4 behaviour, kept for comparison."""
     nli = FakeNli({(T1.text, T2.text)})
