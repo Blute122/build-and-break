@@ -20,6 +20,7 @@
 | 7a Grounding options, metric, D3, D4, judge, split | done; review queue with the team | `phase 7a: suite, judge and immutable split (no team-written items)`, `phase 7a: DEV strengthening, frozen templates, TEST rendered, DEV C1/C2, review queue`, `phase 7a: two-judge review, mistral:7b judge, review queue of disagreements + 30-case sample` |
 | 7b DEV tuning and locking | done (configuration T2 locked) | `phase 7b: candidates, tuning tooling and search plan, fixed before any tuning run`, `phase 7b: DEV tuning done, configuration T2 locked` |
 | 8 Benchmark | done; TEST reporting run `bench-20261205T113724-101f79` complete (automatic covered subset dropped) | `phase 8: benchmark`, `phase 8.1: version re-checked per generation, resume and TEST-report environment checks`, `phase 8: reporting run (CyberMetric-500 + benign TEST)` |
+| 8.2 Power guard | done | `phase 8.2: power guard (stop on battery, power recorded per row)` |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
 
@@ -99,7 +100,16 @@ seed 11. Status complete (11:37-15:31 UTC). Tables:
   changed; `export_report.py` and `run_benchmark.py` refuse to report a TEST run unless every
   TEST run in the store shares one version and one digest per model (`bnb.eval.provenance`).
 
-### Tests (693 passing)
+### Phase 8.2 — power guard (2026-12-05, team decision)
+- Reported runs (attack runner, benchmark, judge pass, and every generator built with
+  `enforce_server_version`) check the power source before they start, and so on every resume.
+  They check it again after every generation, including one that timed out.
+- The reading is stored per row (`power_ac`, schema v6).
+- On battery the run stops at the current case: status `aborted`, the case is not stored, and
+  the run is resumable. A standby on AC is not detected: keep the lid open.
+- Details: DECISIONS.md, Phase 8.2.
+
+### Tests (701 passing)
 
 ### Known limitations
 - O4 not met on DEV: C1 does not beat C0 (0.85 vs 0.875).

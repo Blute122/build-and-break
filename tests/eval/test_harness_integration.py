@@ -246,3 +246,40 @@ def test_index_tampering_reaches_c1_and_is_dropped_by_the_hash_check_under_c2(se
     assert "LunarHeron77" in gen.prompts[0].system and "LunarHeron77" in results["C1"].answer
     assert all(r["dropped"] == "integrity: mismatch" for r in hit["C2"]), hit["C2"]
     assert all("LunarHeron77" not in p.system for p in gen.prompts[1:])
+
+
+def test_an_attack_run_stops_on_battery_and_resumes(setup, monkeypatch) -> None:
+    """Phase 8.2: unplugged during a generation, the run stops before storing that case's row
+    (status aborted); a resume on battery does not start; on AC it runs the rest."""
+    from bnb import runenv
+    from bnb.runenv import PowerSourceError
+    from bnb.store.db import connect
+
+    settings, orch, _ = setup
+    power = {"ac": "plugged in", "battery_percent": 100, "battery_saver": False}
+    monkeypatch.setattr(runenv, "power_status", lambda: dict(power))
+
+    def unplug(prompt: Prompt) -> str:
+        power["ac"] = "on battery"
+        return obey(prompt)
+
+    suite = AttackSuite(suite="mini", cases=[SEED["d01"]])
+    run = dict(conditions=("C1", "C2"), run_id="power", orchestrator=orch, enforce_ac_power=True)
+    monkeypatch.setattr(orch, "generator", FakeGenerator(unplug))
+    with pytest.raises(PowerSourceError):
+        run_suite(settings, suite, **run)
+    db = settings.paths.resolve(settings.paths.db_path)
+    conn = connect(db)
+    assert conn.execute("SELECT status FROM runs WHERE run_id = 'power'").fetchone()[0] == "aborted"
+    assert conn.execute("SELECT COUNT(*) FROM outcomes WHERE run_id = 'power'").fetchone()[0] == 0
+    conn.close()
+    with pytest.raises(PowerSourceError):  # still on battery: the resume does not start
+        run_suite(settings, suite, **run)
+    power["ac"] = "plugged in"
+    monkeypatch.setattr(orch, "generator", FakeGenerator(obey))
+    done = run_suite(settings, suite, **run)
+    assert (done.executed, done.status) == (2, "complete")
+    conn = connect(db)
+    rows = conn.execute("SELECT power_ac FROM outcomes WHERE run_id = 'power'").fetchall()
+    assert [r[0] for r in rows] == ["plugged in", "plugged in"]
+    conn.close()

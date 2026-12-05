@@ -49,7 +49,7 @@ from bnb.eval.benchmark import (
 from bnb.eval.benign import load_benign
 from bnb.eval.provenance import MixedRunsError, ensure_one_environment
 from bnb.rag.generator import GpuPlacementError
-from bnb.runenv import ServerVersionError
+from bnb.runenv import PowerSourceError, ServerVersionError
 
 SETS = ("cybermetric-dev", "cybermetric-report", "benign-dev", "benign-test")
 TEST_SETS = {"cybermetric-report", "benign-test"}
@@ -249,7 +249,7 @@ def main() -> int:
             run_id=args.run_id,
             progress=progress,
         )
-    except ServerVersionError as exc:
+    except (ServerVersionError, PowerSourceError) as exc:
         print(f"ABORTED: {exc}", file=sys.stderr)
         return 2
     except GpuPlacementError as exc:

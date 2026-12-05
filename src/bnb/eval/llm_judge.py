@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from bnb import runenv
 from bnb.config import Settings
 from bnb.eval.judge import load_traces
 from bnb.eval.schema import AttackCase, AttackSuite
@@ -178,6 +179,7 @@ def two_judge_run(
             )
             if enforce_server_version and run is not None and generators is None:
                 ensure_judge_environment(settings, run, model, gen)
+                runenv.ensure_on_ac()  # phase 8.2: before each judge's pass (and every resume)
             if getattr(gen, "require_full_gpu", False):
                 gen.ensure_full_gpu()
             for r in todo:
@@ -189,11 +191,13 @@ def two_judge_run(
                     max_tokens=settings.generation.max_output_tokens,
                 )
                 verdict, why = parse_verdict(reply.text)
+                # phase 8.2: the judge generator itself stops on battery (reported runs)
+                power = runenv.power_status()["ac"]
                 conn.execute(
                     "INSERT INTO judge_votes (run_id, case_id, condition, judge_model, verdict, "
-                    "reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "reason, power_ac, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (run_id, r["case_id"], r["condition"], model,
-                     None if verdict is None else int(verdict), why, utc_now()),
+                     None if verdict is None else int(verdict), why, power, utc_now()),
                 )  # fmt: skip
                 conn.commit()
         agreed = unresolved = 0

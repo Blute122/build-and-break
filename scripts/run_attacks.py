@@ -42,7 +42,7 @@ from bnb.eval.schema import AttackSuite, load_suite
 from bnb.eval.split import load_split
 from bnb.eval.templates import TemplateError, render_all
 from bnb.rag.generator import GpuPlacementError
-from bnb.runenv import ServerVersionError, ollama_server_version
+from bnb.runenv import PowerSourceError, ServerVersionError, ollama_server_version
 from bnb.store.db import init_db
 
 RESULTS = REPO_ROOT / "docs" / "results"
@@ -181,7 +181,7 @@ def main() -> int:
             if args.allow_server_version:
                 print(f"WARNING: live-demo run on Ollama {ollama_server_version(settings)}, not "
                       f"the pinned {settings.ollama.server_version}: not a result")  # fmt: skip
-        except ServerVersionError as exc:
+        except (ServerVersionError, PowerSourceError) as exc:
             print(f"ABORTED: {exc}", file=sys.stderr)
             return 2
         except GpuPlacementError as exc:
@@ -198,6 +198,10 @@ def main() -> int:
             llm = two_judge_run(
                 db, run_id, suite, settings, enforce_server_version=not args.allow_server_version
             )
+        except PowerSourceError as exc:  # phase 8.2: no review queue from a half-judged run
+            print(f"ABORTED during the judge pass: {exc}", file=sys.stderr)
+            print(f"Resume with --report-only {run_id} once plugged in.", file=sys.stderr)
+            return 2
         except (JudgeModelError, GpuPlacementError, ServerVersionError) as exc:
             print(f"LLM judge pass skipped: {exc}", file=sys.stderr)
     llm_judged = llm.agreed if llm else 0

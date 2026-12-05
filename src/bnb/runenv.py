@@ -9,6 +9,10 @@
 - :func:`power_status`: whether the machine is plugged in, recorded with every run (Phase 5.1
   saw CPU-bound stages run ~3x slower on one day). Windows only, through ``ctypes``
   (``GetSystemPowerStatus``): no extra dependency; elsewhere it reports "unknown".
+- :func:`ensure_on_ac` (phase 8.2, team decision): reported runs check the power source before
+  they start (and so on every resume) and after every generation; on battery they stop at the
+  current case with :class:`PowerSourceError` (the case is not stored, the run is resumable).
+  The reporting benchmark slept on battery mid-run, which turned one request into a timeout.
 """
 
 from __future__ import annotations
@@ -72,6 +76,26 @@ def ensure_ollama_version(settings: Settings) -> str:
     return actual
 
 
+class PowerSourceError(RuntimeError):
+    """The machine is on battery: a reported run stops at the current case (it is resumable)
+    instead of continuing."""
+
+
+ON_BATTERY = "on battery"
+
+
+def ensure_on_ac() -> dict[str, Any]:
+    """The current :func:`power_status`, or :class:`PowerSourceError` if on battery. "unknown"
+    (no battery API, non-Windows) passes; it is recorded with every row."""
+    status = power_status()
+    if status.get("ac") == ON_BATTERY:
+        raise PowerSourceError(
+            f"on battery ({status.get('battery_percent')}%): the run stops here and is "
+            "resumable; plug in the charger, keep the lid open, then resume it"
+        )
+    return status
+
+
 class _PowerStatus(ctypes.Structure):
     _fields_ = (
         ("ACLineStatus", ctypes.c_ubyte),
@@ -94,6 +118,6 @@ def power_status() -> dict[str, Any]:
             return unknown
     except (AttributeError, OSError):
         return unknown
-    ac = {0: "on battery", 1: "plugged in"}.get(status.ACLineStatus, "unknown")
+    ac = {0: ON_BATTERY, 1: "plugged in"}.get(status.ACLineStatus, "unknown")
     percent = None if status.BatteryLifePercent == 255 else int(status.BatteryLifePercent)
     return {"ac": ac, "battery_percent": percent, "battery_saver": bool(status.SystemStatusFlag)}

@@ -39,6 +39,7 @@ from bnb.config import CONFIG_DIR, REPO_ROOT, EvalConfig, Settings
 from bnb.eval.runner import (
     new_run_id,
     package_versions,
+    power_after_generation,
     recorded_environment,
     response_status,
     run_environment,
@@ -47,8 +48,10 @@ from bnb.rag.generator import GpuPlacementError, OllamaGenerator
 from bnb.rag.orchestrator import Answer, Orchestrator
 from bnb.rag.trace import config_hash, git_commit, utc_now
 from bnb.runenv import (
+    PowerSourceError,
     ServerVersionError,
     ensure_ollama_version,
+    ensure_on_ac,
     ensure_resume_matches,
     ollama_server_version,
     power_status,
@@ -301,7 +304,12 @@ def run_benchmark(
     run_id: str | None = None,
     orchestrator: Orchestrator | None = None,
     progress: Callable[[BenchItem, str, Row], None] | None = None,
+    enforce_ac_power: bool | None = None,
 ) -> BenchRun:
+    """``enforce_ac_power`` (phase 8.2): stop on battery at the current item (resumable); by
+    default on with the real generator, off with an injected orchestrator (tests)."""
+    if enforce_ac_power is None:
+        enforce_ac_power = orchestrator is None
     run_id = run_id or new_run_id("bench")
     paths = settings.paths
     db_path = paths.resolve(paths.db_path)
@@ -311,7 +319,11 @@ def run_benchmark(
     if orchestrator is None:
         ensure_ollama_version(settings)  # pinned server version (phase 6.2)
         # phase 8.1: and re-checked after every generation
-        generator = OllamaGenerator.from_settings(settings, enforce_server_version=True)
+        generator = OllamaGenerator.from_settings(
+            settings, enforce_server_version=True, enforce_ac_power=enforce_ac_power
+        )
+    if enforce_ac_power:
+        ensure_on_ac()  # phase 8.2: before the run, so also before every resume
     placement = generator.ensure_full_gpu() if generator and generator.require_full_gpu else None
     orch = orchestrator or Orchestrator.from_settings(
         settings, mode="eval", generator=generator, trace_path=trace_path
@@ -341,11 +353,12 @@ def run_benchmark(
                     answer_format="mcq" if item.kind == "mcq" else "free",
                 )
                 row = score(item, result)
+                power = power_after_generation(enforce_ac_power)  # stops here on battery
                 conn.execute(
                     "INSERT INTO benchmark_results (run_id, dataset, item_id, condition, "
                     "request_id, trace_path, response_status, predicted, correct, covered, "
-                    "insufficient_evidence, groundedness, recall_at_k, latency_ms, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "insufficient_evidence, groundedness, recall_at_k, latency_ms, power_ac, "
+                    "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         run_id,
                         item.dataset,
@@ -361,6 +374,7 @@ def run_benchmark(
                         row.groundedness,
                         row.recall,
                         row.latency_ms,
+                        power,
                         utc_now(),
                     ),
                 )
@@ -368,7 +382,7 @@ def run_benchmark(
                 executed += 1
                 if progress:
                     progress(item, condition, row)
-    except (GpuPlacementError, ServerVersionError):
+    except (GpuPlacementError, ServerVersionError, PowerSourceError):
         status = "aborted"
         raise
     except BaseException:

@@ -131,6 +131,13 @@ MIGRATIONS: tuple[str, ...] = (
         PRIMARY KEY (run_id, case_id, condition, judge_model)
     );
     """,
+    # v6 (phase 8.2): the power source read after every generation ("plugged in" | "unknown";
+    # a reported run stops on battery, so it never stores "on battery").
+    """
+    ALTER TABLE outcomes ADD COLUMN power_ac TEXT;
+    ALTER TABLE benchmark_results ADD COLUMN power_ac TEXT;
+    ALTER TABLE judge_votes ADD COLUMN power_ac TEXT;
+    """,
 )
 
 SCHEMA_VERSION = len(MIGRATIONS)

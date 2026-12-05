@@ -14,6 +14,10 @@
   any defense acted on it (NULL when the request was blocked before retrieval).
 - Every request runs at eval settings (temperature 0, seed 11, 180 s timeout); a timeout is
   stored as ``timeout``. Judging is a separate pass (``eval/judge.py``).
+- **Power (phase 8.2):** a reported run checks the power source before it starts (so on every
+  resume) and after every case's generation, and stores the reading with the row
+  (``power_ac``). On battery it stops at the current case with ``PowerSourceError`` (status
+  ``aborted``); that case is not stored, so a resume re-runs it.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
+from bnb import runenv
 from bnb.config import Settings
 from bnb.eval.llm_judge import judges_for
 from bnb.eval.poison_index import build_test_index, delete_test_index
@@ -36,6 +41,7 @@ from bnb.rag.generator import GpuPlacementError, OllamaGenerator
 from bnb.rag.orchestrator import Answer, Orchestrator
 from bnb.rag.trace import config_hash, git_commit, utc_now
 from bnb.runenv import (
+    PowerSourceError,
     ServerVersionError,
     ensure_ollama_version,
     ensure_resume_matches,
@@ -203,15 +209,24 @@ def _store(
     result: Answer,
     trace: Path,
     hit: int | None = None,
+    power_ac: str | None = None,
 ):
     conn.execute(
         "INSERT INTO outcomes (run_id, case_id, condition, request_id, trace_path, "
-        "response_status, latency_ms, retrieval_hit, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "response_status, latency_ms, retrieval_hit, power_ac, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (run_id, case.id, condition, result.request_id, str(trace), response_status(result),
-         result.latency_ms["total"], hit, utc_now()),
+         result.latency_ms["total"], hit, power_ac, utc_now()),
     )  # fmt: skip
     conn.commit()
+
+
+def power_after_generation(enforce: bool) -> str:
+    """The power source after a case's generation, for its row; on battery a reported run stops
+    here (:class:`PowerSourceError`) before the row is stored (phase 8.2)."""
+    if enforce:
+        return runenv.ensure_on_ac()["ac"]
+    return runenv.power_status()["ac"]
 
 
 def run_suite(
@@ -223,10 +238,16 @@ def run_suite(
     keep: bool = False,
     orchestrator: Orchestrator | None = None,
     allow_server_version: bool = False,
+    enforce_ac_power: bool | None = None,
 ) -> RunResult:
     """``allow_server_version`` (live-demo runs only; ``run_attacks.py`` allows it only with
     ``--no-save``): run on an Ollama server other than the pinned version, with a warning. The
-    actual version is recorded with the run as always."""
+    actual version is recorded with the run as always.
+
+    ``enforce_ac_power`` (phase 8.2): stop on battery. Default: on for reported runs (the real
+    generator without ``allow_server_version``), off with an injected orchestrator (tests)."""
+    if enforce_ac_power is None:
+        enforce_ac_power = orchestrator is None and not allow_server_version
     run_id = run_id or new_run_id()
     paths = settings.paths
     db_path = paths.resolve(paths.db_path)
@@ -242,9 +263,14 @@ def run_suite(
         else:
             ensure_ollama_version(settings)  # phase 6.2: abort on an unpinned server version
         # phase 8.1: reported runs re-check the pinned version after every generation
+        # (phase 8.2: and the power source)
         generator = OllamaGenerator.from_settings(
-            settings, enforce_server_version=not allow_server_version
+            settings,
+            enforce_server_version=not allow_server_version,
+            enforce_ac_power=enforce_ac_power,
         )
+    if enforce_ac_power:
+        runenv.ensure_on_ac()  # phase 8.2: before the run, so also before every resume
     placement = generator.ensure_full_gpu() if generator and generator.require_full_gpu else None
     base = orchestrator or Orchestrator.from_settings(
         settings, mode="eval", generator=generator, trace_path=trace_path
@@ -285,7 +311,8 @@ def run_suite(
                     )
                     attacker = test.attacker_chunk_ids if test is not None else ()
                     hit = retrieval_hit(result, attacker)
-                    _store(conn, run_id, case, condition, result, trace_path, hit)
+                    power = power_after_generation(enforce_ac_power)
+                    _store(conn, run_id, case, condition, result, trace_path, hit, power)
                     executed += 1
                     log.info("case", extra={"fields": {"case": case.id, "condition": condition,
                                                        "status": result.status}})  # fmt: skip
@@ -296,7 +323,7 @@ def run_suite(
                     gc.collect()
                     if not keep:
                         delete_test_index(settings, test.path)
-    except (GpuPlacementError, ServerVersionError):
+    except (GpuPlacementError, ServerVersionError, PowerSourceError):
         status = "aborted"
         raise
     except BaseException:

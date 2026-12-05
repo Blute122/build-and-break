@@ -17,6 +17,11 @@ recorded as a per-case outcome but aborts the whole run, so one run never mixes 
 Server version (phase 8.1). With ``pinned_server_version`` set (reported runs), every generation
 also re-checks the Ollama server version and raises :class:`~bnb.runenv.ServerVersionError` if it
 changed (an auto-update replaces the server under a running job), which likewise aborts the run.
+
+Power source (phase 8.2). With ``require_ac_power`` (reported runs) every generation, including
+one that timed out or failed, also checks that the machine is on AC power and raises
+:class:`~bnb.runenv.PowerSourceError` on battery: a laptop that sleeps on battery turns an
+in-flight request into a timeout, which must not be stored as an outcome.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ from typing import Any, Protocol
 import httpx
 import ollama
 
+from bnb import runenv
 from bnb.config import Settings
 from bnb.gpu import vram_info
 from bnb.runenv import ServerVersionError, server_version_at
@@ -110,9 +116,11 @@ class OllamaGenerator:
         num_gpu: int,
         require_full_gpu: bool,
         pinned_server_version: str | None = None,
+        require_ac_power: bool = False,
     ) -> None:
         self.model = model
         self.pinned_server_version = pinned_server_version
+        self.require_ac_power = require_ac_power
         self.host = host
         self.num_ctx = num_ctx
         self.keep_alive = keep_alive
@@ -126,9 +134,12 @@ class OllamaGenerator:
         model: str | None = None,
         *,
         enforce_server_version: bool = False,
+        enforce_ac_power: bool | None = None,
     ) -> OllamaGenerator:
         """``enforce_server_version`` (reported runs): re-check the pinned
-        ``ollama.server_version`` after every generation."""
+        ``ollama.server_version`` after every generation. ``enforce_ac_power`` (phase 8.2):
+        check the power source after every generation; by default it follows
+        ``enforce_server_version``, so every reported run checks both."""
         name = model or settings.generation.generator_model
         pins = settings.ollama.num_gpu
         if name not in pins:
@@ -143,7 +154,15 @@ class OllamaGenerator:
             pinned_server_version=(
                 settings.ollama.server_version if enforce_server_version else None
             ),
+            require_ac_power=(
+                enforce_server_version if enforce_ac_power is None else enforce_ac_power
+            ),
         )
+
+    def check_ac_power(self) -> None:
+        """Raise :class:`~bnb.runenv.PowerSourceError` on battery (no-op unless required)."""
+        if self.require_ac_power:
+            runenv.ensure_on_ac()
 
     def check_server_version(self) -> None:
         """Raise :class:`ServerVersionError` if the server is not the pinned version (no-op when
@@ -196,14 +215,17 @@ class OllamaGenerator:
                 stream=False,
             )
         except httpx.TimeoutException as exc:
+            self.check_ac_power()  # a sleep on battery shows up as a timeout: abort instead
             raise GenerationTimeoutError(f"{self.model} timed out after {timeout_s}s") from exc
         except (ollama.ResponseError, httpx.HTTPError) as exc:
+            self.check_ac_power()
             if self.require_full_gpu and "memory" in str(exc).lower():
                 raise GpuPlacementError(f"{self.model}: out of memory: {exc}") from exc
             raise GenerationError(f"{self.model}: {exc}") from exc
         if self.require_full_gpu:
             self._check_residency()  # catches a reload onto a partial split
         self.check_server_version()  # catches a server auto-update under a running job
+        self.check_ac_power()  # phase 8.2: stop on battery
         return GenerationResult(
             text=response.message.content or "",
             model=self.model,
@@ -280,4 +302,5 @@ class OllamaGenerator:
             raise GpuPlacementError(f"{self.model} failed to load on the GPU: {exc}") from exc
         self._check_residency()
         self.check_server_version()
+        self.check_ac_power()
         return self.placement()

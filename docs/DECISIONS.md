@@ -2472,3 +2472,45 @@ Also fixed: an attack run that stopped on any exception other than a GPU abort w
 - Not changed: every TEST row is reported as recorded. Nothing was dropped or rerun.
 - Follow-up for the Phase 9 TEST runs: check the power state per generation (or at least
   record it) and keep the lid open. This needs a team decision before it is added.
+
+## 2026-12-05 — Phase 8.2: power guard (team decision)
+
+**Why.** During the reporting benchmark, the laptop was unplugged and went into standby. One
+in-flight request came back as a 3402.7 s timeout, and 77 rows ran on battery. The run recorded
+its power state only at the start. The team approved a guard: "record the AC/battery state after
+every generation; if the machine is on battery, stop the run cleanly at the current case
+(resumable) and report; a resume must re-pass the version, digest, GPU and power checks".
+
+**What it does**
+- `bnb.runenv.ensure_on_ac()` raises `PowerSourceError` on battery. "unknown" (no battery API)
+  passes and is recorded as such.
+- `OllamaGenerator(require_ac_power=True)` checks the power source after every generation.
+  - It also checks after a generation that timed out or failed. A standby on battery shows up
+    as a timeout, and that must stop the run rather than be stored as a `timeout` outcome.
+  - `from_settings(enforce_ac_power=None)` follows `enforce_server_version`. So every reported
+    generator enforces it: the attack runner, the benchmark, both LLM judges,
+    `false_block_check.py` and `check_llm_judge.py`.
+- The attack runner and the benchmark:
+  - check `ensure_on_ac()` before the run starts, so before every resume;
+  - read the power source after each case's generation and before storing its row, and store
+    it in the new `power_ac` column (schema v6: `outcomes`, `benchmark_results`,
+    `judge_votes`);
+  - on battery, raise before storing. The run is marked `aborted` and the current case is not
+    stored, so a resume re-runs it.
+  - `enforce_ac_power` defaults to on for runs with the real generator. It is off with an
+    injected orchestrator (tests) and for live-demo runs (`--allow-server-version`).
+- The judge pass:
+  - checks the power source before each judge's pass;
+  - stops through the judge generator;
+  - records `power_ac` with every vote.
+  - In `run_attacks.py` a power stop during the judge pass aborts without writing a review
+    queue. Resume with `--report-only <run_id>`.
+- A resume passes the same start checks as a new run, in order: pinned server version, GPU
+  placement (`ensure_full_gpu`), the recorded version and digests (`ensure_resume_matches`),
+  and the power source.
+
+**Not covered.** A standby on AC power (for example, lid closed while plugged in) is not
+detected. Keep the lid open; keep-awake covers idle sleep only.
+
+Tests: `tests/eval/test_power_guard.py`, and
+`tests/eval/test_harness_integration.py::test_an_attack_run_stops_on_battery_and_resumes`.
