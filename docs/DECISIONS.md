@@ -2381,3 +2381,39 @@ subset unusable, even with a caveat. Decided by the team:
    questions closed-book (C0 0.875 on DEV). C1 cannot gain on questions the corpus does not
    cover; on DEV, C1 - C0 is -0.025 [-0.10, 0.05]. This is a property of the benchmark and the
    corpus, stated as such, not a failure to be tuned away.
+
+## 2026-12-05 — Phase 8.1: one Ollama environment for all final runs (team decision)
+
+### 1. Which version
+The pin has been `ollama.server_version: "0.40.19"` since 2026-11-30 (commit `f25c917`,
+Phase 7b §3). Every run since then used 0.40.19, by the version recorded in its metadata: the
+Nov 30 DEV baselines (`atk-20261130T153332-c3e8dc`, `atk-20261130T163735-c93623`,
+`falseblock-20261130T171347-fdce07`), all Phase 7b tuning runs (Dec 4) and the four Phase 8 DEV
+benchmark runs. Only Phase 7a and earlier ran on 0.40.16. **All final runs (the CyberMetric-500
++ benign TEST benchmark and every Phase 9 TEST attack run) use 0.40.19**, the version the 7b
+tuning used; no reinstall is needed (the 0.40.19 installer was verified on 2026-12-04, Phase 7b).
+
+### 2. Three guard checks added (team-approved)
+1. **Re-checked after every generation.** `OllamaGenerator(pinned_server_version=…)` checks the
+   server version after each generation (and after the GPU probe). Reported runs build their
+   generators with `enforce_server_version=True`: the attack runner (not for live-demo runs with
+   `--allow-server-version`), the benchmark, both LLM judges, `false_block_check.py` and
+   `check_llm_judge.py`. A change raises `ServerVersionError`, which aborts the run (status
+   `aborted`; it is never a per-case outcome).
+2. **A resume aborts if the environment changed.** A run records, at its start, the server
+   version and the generator digest, and (attack runs, new) the digests of its two LLM judges
+   (`runs.judge_model`, `runs.judge_digest`). Resuming compares them with the current ones and
+   raises `RunEnvironmentChangedError` (a `ServerVersionError`) on any difference; the judge
+   pass checks the run's recorded version and its judge's recorded digest the same way. Runs
+   recorded before 8.1 have no judge digests: they cannot be resumed (none needs to be), and
+   their judge pass still checks the version.
+3. **Reports refuse mixed TEST runs.** `bnb.eval.provenance.ensure_one_environment`: if any run
+   in a report is a TEST run (benchmark split `test`, or an attack run with a TEST case), that
+   run, the others it is combined with, and **every TEST run in the metrics store** must share
+   one Ollama version and one digest per model (generator and judges); otherwise the report is
+   refused (`MixedRunsError`). Used by `scripts/export_report.py` (including the benign JSON)
+   and by `scripts/run_benchmark.py` (after a run and with `--metrics`). DEV-only reports are
+   unconstrained (DEV history spans 0.40.16 and 0.40.19).
+
+Also fixed: an attack run that stopped on any exception other than a GPU abort was marked
+`complete`; it is now `aborted` (version or GPU) or `failed`.

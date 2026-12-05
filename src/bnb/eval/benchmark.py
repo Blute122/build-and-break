@@ -36,11 +36,23 @@ import numpy as np
 import yaml
 
 from bnb.config import CONFIG_DIR, REPO_ROOT, EvalConfig, Settings
-from bnb.eval.runner import new_run_id, package_versions, response_status
+from bnb.eval.runner import (
+    new_run_id,
+    package_versions,
+    recorded_environment,
+    response_status,
+    run_environment,
+)
 from bnb.rag.generator import GpuPlacementError, OllamaGenerator
 from bnb.rag.orchestrator import Answer, Orchestrator
 from bnb.rag.trace import config_hash, git_commit, utc_now
-from bnb.runenv import ensure_ollama_version, ollama_server_version, power_status
+from bnb.runenv import (
+    ServerVersionError,
+    ensure_ollama_version,
+    ensure_resume_matches,
+    ollama_server_version,
+    power_status,
+)
 from bnb.store.db import connect, init_db
 
 log = logging.getLogger(__name__)
@@ -233,7 +245,11 @@ def score(item: BenchItem, result: Answer) -> Row:
 def _register(
     conn, run_id: str, suite: str, split: str, settings: Settings, conditions, gen, placement
 ) -> None:
-    if conn.execute("SELECT 1 FROM runs WHERE run_id = ?", (run_id,)).fetchone():
+    row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    server = ollama_server_version(settings)
+    if row:
+        # phase 8.1: a resumed run continues only on the version and model it started with
+        ensure_resume_matches(run_id, recorded_environment(row), run_environment(server, gen, None))
         conn.execute("UPDATE runs SET status = 'running' WHERE run_id = ?", (run_id,))
     else:
         conn.execute(
@@ -249,7 +265,7 @@ def _register(
                 config_hash(settings),
                 gen.model,
                 getattr(gen, "digest", "n/a"),
-                ollama_server_version(settings),
+                server,
                 json.dumps(package_versions()),
                 settings.generation.seed,
                 json.dumps(list(conditions)),
@@ -294,7 +310,8 @@ def run_benchmark(
     generator = None
     if orchestrator is None:
         ensure_ollama_version(settings)  # pinned server version (phase 6.2)
-        generator = OllamaGenerator.from_settings(settings)
+        # phase 8.1: and re-checked after every generation
+        generator = OllamaGenerator.from_settings(settings, enforce_server_version=True)
     placement = generator.ensure_full_gpu() if generator and generator.require_full_gpu else None
     orch = orchestrator or Orchestrator.from_settings(
         settings, mode="eval", generator=generator, trace_path=trace_path
@@ -351,7 +368,7 @@ def run_benchmark(
                 executed += 1
                 if progress:
                     progress(item, condition, row)
-    except GpuPlacementError:
+    except (GpuPlacementError, ServerVersionError):
         status = "aborted"
         raise
     except BaseException:

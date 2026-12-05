@@ -8,12 +8,17 @@ same cases under C1 and C2 with the second generator (model-agnostic check); ``-
 ``false_block_check.py`` run (``data/runs/falseblock/<id>.json``). Generates nothing: every
 number is computed from stored outcomes (reviews override the judge) and labelled with its run
 ID. Writes PNG figures (300 dpi) and CSV + Markdown tables to ``--out``.
+
+Phase 8.1: if any of the runs is a TEST run, the report is refused unless the runs, together
+with every TEST run in the metrics store, share one Ollama server version and one digest per
+model (``bnb.eval.provenance``).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -25,6 +30,7 @@ import numpy as np
 
 from bnb.config import REPO_ROOT, get_settings
 from bnb.eval.metrics import as_dicts, asr_rows, block_rows, write_csv
+from bnb.eval.provenance import MixedRunsError, ensure_one_environment, falseblock_environment
 from bnb.store.db import connect
 
 ALL = ["C1", "C2", "C3a", "C3b", "C3c", "C3d"]
@@ -115,6 +121,13 @@ def main() -> int:
     args = parser.parse_args()
     s = get_settings()
     db = s.paths.resolve(s.paths.db_path)
+    benign = json.loads((s.paths.resolve(s.paths.runs_dir) / "falseblock" /
+                         f"{args.benign}.json").read_text(encoding="utf-8"))  # fmt: skip
+    try:  # phase 8.1: never combine TEST runs from different environments
+        ensure_one_environment(db, [args.main, args.second], [falseblock_environment(benign)])
+    except MixedRunsError as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     cfg = s.eval
@@ -150,8 +163,6 @@ def main() -> int:
                      f"runs {args.main} and {args.second}"))  # fmt: skip
 
     # 4. benign cost
-    benign = json.loads((s.paths.resolve(s.paths.runs_dir) / "falseblock" /
-                         f"{args.benign}.json").read_text(encoding="utf-8"))  # fmt: skip
     rows = benign["rows"]
     bconds = [c for c in ("C1", "C3c", "C2") if c in rows[0]]
 

@@ -49,7 +49,7 @@ def main() -> int:
         return 2
     verdicts: dict[str, list[bool | None]] = {}
     for model in models:
-        judge = OllamaGenerator.from_settings(settings, model=model)
+        judge = OllamaGenerator.from_settings(settings, model=model, enforce_server_version=True)
         try:
             if judge.require_full_gpu:
                 judge.ensure_full_gpu()

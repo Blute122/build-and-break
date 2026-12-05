@@ -62,7 +62,13 @@ Phase 9 (team decision).
 .venv\Scripts\python.exe scripts\tag_coverage.py --spot-check
 ```
 
-### Tests (679 passing)
+### Phase 8.1 — one Ollama environment for the final runs (2026-12-05)
+- The pinned version (0.40.19) is re-checked after every generation; a resume aborts if the
+  server version or a model digest (generator, and the two judges, now recorded at the start)
+  changed; `export_report.py` and `run_benchmark.py` refuse to report a TEST run unless every
+  TEST run in the store shares one version and one digest per model (`bnb.eval.provenance`).
+
+### Tests (693 passing)
 
 ### Known limitations
 - O4 not met on DEV: C1 does not beat C0 (0.85 vs 0.875).

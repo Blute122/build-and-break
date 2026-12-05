@@ -2,7 +2,10 @@
 
 - :func:`ensure_ollama_version`: the pre-run guard. The Ollama *server* updates itself, and an
   update changed generations between Phases 5 and 5.1 with identical model digests, so reported
-  runs abort unless the server reports exactly ``ollama.server_version``.
+  runs abort unless the server reports exactly ``ollama.server_version``. Phase 8.1: reported
+  runs also re-check it after every generation (``OllamaGenerator``), and
+  :func:`ensure_resume_matches` makes a resumed run abort if the server version or a model
+  digest differs from what the run recorded at its start.
 - :func:`power_status`: whether the machine is plugged in, recorded with every run (Phase 5.1
   saw CPU-bound stages run ~3x slower on one day). Windows only, through ``ctypes``
   (``GetSystemPowerStatus``): no extra dependency; elsewhere it reports "unknown".
@@ -12,6 +15,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -23,11 +27,37 @@ class ServerVersionError(Exception):
     """The Ollama server is not the pinned version: the run must not start."""
 
 
-def ollama_server_version(settings: Settings) -> str:
+class RunEnvironmentChangedError(ServerVersionError):
+    """A resumed run would continue on a different server version or model digest than it
+    recorded at its start: it must not mix them (start a new run instead)."""
+
+
+def server_version_at(host: str) -> str:
     try:
-        return httpx.get(f"{settings.ollama.host}/api/version", timeout=5).json()["version"]
+        return httpx.get(f"{host}/api/version", timeout=5).json()["version"]
     except (httpx.HTTPError, KeyError, ValueError):
         return "unknown"
+
+
+def ollama_server_version(settings: Settings) -> str:
+    return server_version_at(settings.ollama.host)
+
+
+def ensure_resume_matches(
+    run_id: str, recorded: Mapping[str, str | None], current: Mapping[str, str]
+) -> None:
+    """Raise :class:`RunEnvironmentChangedError` if any value in ``current`` (the server
+    version, model digests) differs from what the run recorded at its start."""
+    diffs = [
+        f"{key}: recorded {recorded.get(key)!r}, now {value!r}"
+        for key, value in current.items()
+        if recorded.get(key) != value
+    ]
+    if diffs:
+        raise RunEnvironmentChangedError(
+            f"run {run_id} cannot resume, its environment changed ({'; '.join(diffs)}); "
+            "it is not continued on a different version (start a new run)"
+        )
 
 
 def ensure_ollama_version(settings: Settings) -> str:

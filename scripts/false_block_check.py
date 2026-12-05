@@ -66,7 +66,7 @@ def main() -> int:
     conditions = tuple(args.conditions)
     try:
         server = ensure_ollama_version(settings)  # phase 6.2: pinned server version
-        generator = OllamaGenerator.from_settings(settings)
+        generator = OllamaGenerator.from_settings(settings, enforce_server_version=True)
         placement = generator.ensure_full_gpu() if generator.require_full_gpu else None
         orch = Orchestrator.from_settings(
             settings, mode="eval", generator=generator, trace_path=out_dir / f"{run_id}.jsonl"

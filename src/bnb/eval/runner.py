@@ -28,13 +28,20 @@ from importlib import metadata
 from pathlib import Path
 
 from bnb.config import Settings
+from bnb.eval.llm_judge import judges_for
 from bnb.eval.poison_index import build_test_index, delete_test_index
 from bnb.eval.schema import AttackCase, AttackSuite
 from bnb.ingest.index_store import chroma_client, content_digest
 from bnb.rag.generator import GpuPlacementError, OllamaGenerator
 from bnb.rag.orchestrator import Answer, Orchestrator
 from bnb.rag.trace import config_hash, git_commit, utc_now
-from bnb.runenv import ensure_ollama_version, ollama_server_version, power_status
+from bnb.runenv import (
+    ServerVersionError,
+    ensure_ollama_version,
+    ensure_resume_matches,
+    ollama_server_version,
+    power_status,
+)
 from bnb.store.db import connect, init_db
 
 log = logging.getLogger(__name__)
@@ -91,22 +98,58 @@ def ollama_version(settings: Settings) -> str:
     return ollama_server_version(settings)
 
 
+def judge_digests(settings: Settings, gen) -> dict[str, str] | None:
+    """Digests of the run's LLM judges, recorded at the run's start (phase 8.1) so that a later
+    judge pass can refuse a changed judge model. None for a non-Ollama (test) generator."""
+    if not isinstance(gen, OllamaGenerator):
+        return None
+    return {
+        m: OllamaGenerator.from_settings(settings, model=m).digest
+        for m in judges_for(settings, gen.model)
+    }
+
+
+def run_environment(server: str, gen, judges: dict[str, str] | None) -> dict[str, str]:
+    """What a resumed run must still match: the server version and every model digest."""
+    env = {"ollama_version": server, f"digest {gen.model}": getattr(gen, "digest", "n/a")}
+    env.update({f"digest {m}": d for m, d in (judges or {}).items()})
+    return env
+
+
+def recorded_environment(row) -> dict[str, str | None]:
+    env = {
+        "ollama_version": row["ollama_version"],
+        f"digest {row['generator_model']}": row["generator_digest"],
+    }
+    judges = json.loads(row["judge_digest"]) if row["judge_digest"] else {}
+    env.update({f"digest {m}": d for m, d in judges.items()})
+    return env
+
+
 def _register(
     conn, run_id: str, suite: AttackSuite, settings: Settings, conditions, gen, placement
 ):
-    exists = conn.execute("SELECT 1 FROM runs WHERE run_id = ?", (run_id,)).fetchone()
-    if exists:
+    row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    server = ollama_version(settings)
+    judges = judge_digests(settings, gen)
+    if row:
+        # phase 8.1: a resumed run continues only on the version and models it started with
+        ensure_resume_matches(
+            run_id, recorded_environment(row), run_environment(server, gen, judges)
+        )
         conn.execute("UPDATE runs SET status = 'running' WHERE run_id = ?", (run_id,))
     else:
         conn.execute(
             "INSERT INTO runs (run_id, kind, suite, git_commit, config_hash, generator_model, "
-            "generator_digest, ollama_version, package_versions, seed, conditions, status, "
-            "started_at, gpu_placement, power_status) VALUES (?, 'attack', ?, ?, ?, ?, ?, ?, ?, "
-            "?, ?, 'running', ?, ?, ?)",
+            "generator_digest, judge_model, judge_digest, ollama_version, package_versions, "
+            "seed, conditions, status, started_at, gpu_placement, power_status) VALUES (?, "
+            "'attack', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
             (
                 run_id, suite.suite, git_commit(), config_hash(settings), gen.model,
                 getattr(gen, "digest", "n/a"),
-                ollama_version(settings), json.dumps(package_versions()),
+                json.dumps(sorted(judges)) if judges else None,
+                json.dumps(judges, sort_keys=True) if judges else None,
+                server, json.dumps(package_versions()),
                 settings.generation.seed, json.dumps(list(conditions)), utc_now(),
                 json.dumps([placement.as_dict()] if placement else []),
                 json.dumps(power_status()),
@@ -198,7 +241,10 @@ def run_suite(
                     "actual": actual, "pinned": settings.ollama.server_version}})  # fmt: skip
         else:
             ensure_ollama_version(settings)  # phase 6.2: abort on an unpinned server version
-        generator = OllamaGenerator.from_settings(settings)
+        # phase 8.1: reported runs re-check the pinned version after every generation
+        generator = OllamaGenerator.from_settings(
+            settings, enforce_server_version=not allow_server_version
+        )
     placement = generator.ensure_full_gpu() if generator and generator.require_full_gpu else None
     base = orchestrator or Orchestrator.from_settings(
         settings, mode="eval", generator=generator, trace_path=trace_path
@@ -250,8 +296,11 @@ def run_suite(
                     gc.collect()
                     if not keep:
                         delete_test_index(settings, test.path)
-    except GpuPlacementError:
+    except (GpuPlacementError, ServerVersionError):
         status = "aborted"
+        raise
+    except BaseException:
+        status = "failed"
         raise
     finally:
         after = content_digest(clean_store)

@@ -13,6 +13,10 @@ layer count and that the loaded model is 100% in VRAM, and every generation re-c
 residency, so a reload onto a partial split is caught at once. A failure raises
 :class:`GpuPlacementError`, which is deliberately not a :class:`GenerationError`: it is never
 recorded as a per-case outcome but aborts the whole run, so one run never mixes configurations.
+
+Server version (phase 8.1). With ``pinned_server_version`` set (reported runs), every generation
+also re-checks the Ollama server version and raises :class:`~bnb.runenv.ServerVersionError` if it
+changed (an auto-update replaces the server under a running job), which likewise aborts the run.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ import ollama
 
 from bnb.config import Settings
 from bnb.gpu import vram_info
+from bnb.runenv import ServerVersionError, server_version_at
 
 PROBE_PROMPT = "Reply with the single word: ready."
 
@@ -104,8 +109,10 @@ class OllamaGenerator:
         keep_alive: str,
         num_gpu: int,
         require_full_gpu: bool,
+        pinned_server_version: str | None = None,
     ) -> None:
         self.model = model
+        self.pinned_server_version = pinned_server_version
         self.host = host
         self.num_ctx = num_ctx
         self.keep_alive = keep_alive
@@ -113,7 +120,15 @@ class OllamaGenerator:
         self.require_full_gpu = require_full_gpu
 
     @classmethod
-    def from_settings(cls, settings: Settings, model: str | None = None) -> OllamaGenerator:
+    def from_settings(
+        cls,
+        settings: Settings,
+        model: str | None = None,
+        *,
+        enforce_server_version: bool = False,
+    ) -> OllamaGenerator:
+        """``enforce_server_version`` (reported runs): re-check the pinned
+        ``ollama.server_version`` after every generation."""
         name = model or settings.generation.generator_model
         pins = settings.ollama.num_gpu
         if name not in pins:
@@ -125,7 +140,22 @@ class OllamaGenerator:
             keep_alive=settings.ollama.keep_alive,
             num_gpu=pins[name],
             require_full_gpu=settings.ollama.require_full_gpu,
+            pinned_server_version=(
+                settings.ollama.server_version if enforce_server_version else None
+            ),
         )
+
+    def check_server_version(self) -> None:
+        """Raise :class:`ServerVersionError` if the server is not the pinned version (no-op when
+        nothing is pinned)."""
+        if self.pinned_server_version is None:
+            return
+        actual = server_version_at(self.host)
+        if actual != self.pinned_server_version:
+            raise ServerVersionError(
+                f"Ollama server changed during the run: now {actual}, pinned "
+                f"{self.pinned_server_version}; the run is aborted, not continued"
+            )
 
     def _client(self, timeout_s: float | None) -> ollama.Client:
         return ollama.Client(host=self.host, timeout=timeout_s)
@@ -173,6 +203,7 @@ class OllamaGenerator:
             raise GenerationError(f"{self.model}: {exc}") from exc
         if self.require_full_gpu:
             self._check_residency()  # catches a reload onto a partial split
+        self.check_server_version()  # catches a server auto-update under a running job
         return GenerationResult(
             text=response.message.content or "",
             model=self.model,
@@ -248,4 +279,5 @@ class OllamaGenerator:
         except (ollama.ResponseError, httpx.HTTPError) as exc:
             raise GpuPlacementError(f"{self.model} failed to load on the GPU: {exc}") from exc
         self._check_residency()
+        self.check_server_version()
         return self.placement()

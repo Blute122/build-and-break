@@ -14,7 +14,10 @@ Sets:
 - ``benign-dev`` / ``benign-test``: the D3 questions of that split (data/eval/benign/split.json).
   Benign questions run under C1 and C2 only (C0 has no retrieval to measure).
 
-Seed 11, temperature 0, the pinned Ollama server, the GPU guard; resumable with ``--run-id``.
+Seed 11, temperature 0, the pinned Ollama server (re-checked after every generation), the GPU
+guard; resumable with ``--run-id`` (a resume aborts if the server version or the model digest
+differs from what the run recorded at its start). The report of a TEST run is refused unless it
+and every TEST run in the store share one server version and model digests (phase 8.1).
 Rows go to SQLite (``benchmark_results``); the metrics (every number with a 95% bootstrap CI
 over questions) go to ``docs/results/<run_id>_benchmark.csv`` and ``.md``. Aggregates only:
 no question text is written outside the git-ignored dataset folder.
@@ -44,6 +47,7 @@ from bnb.eval.benchmark import (
     stored_rows,
 )
 from bnb.eval.benign import load_benign
+from bnb.eval.provenance import MixedRunsError, ensure_one_environment
 from bnb.rag.generator import GpuPlacementError
 from bnb.runenv import ServerVersionError
 
@@ -137,6 +141,14 @@ def metrics_for(run_id: str) -> list[Metric]:
     return out
 
 
+def report(run_id: str) -> tuple[Path, Path]:
+    """Metrics of one run, written to docs/results; refused (:class:`MixedRunsError`) for a
+    TEST run whose environment differs from any other TEST run's."""
+    settings = get_settings()
+    ensure_one_environment(settings.paths.resolve(settings.paths.db_path), [run_id])
+    return write_metrics(run_id, metrics_for(run_id))
+
+
 def write_metrics(run_id: str, metrics: list[Metric]) -> tuple[Path, Path]:
     csv_path = OUT_DIR / f"{run_id}_benchmark.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as fh:
@@ -189,7 +201,11 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.metrics:
-        paths = write_metrics(args.metrics, metrics_for(args.metrics))
+        try:
+            paths = report(args.metrics)
+        except MixedRunsError as exc:
+            print(f"REFUSED: {exc}", file=sys.stderr)
+            return 2
         print("wrote", *(p.relative_to(REPO_ROOT) for p in paths))
         return 0
     if not args.sets:
@@ -240,7 +256,11 @@ def main() -> int:
         print(f"ABORTED: GPU placement check failed: {exc}", file=sys.stderr)
         return 2
     print(f"run {run.run_id}: {run.executed} executed, {run.skipped} resumed ({run.status})")
-    paths = write_metrics(run.run_id, metrics_for(run.run_id))
+    try:
+        paths = report(run.run_id)
+    except MixedRunsError as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
     print("wrote", *(p.relative_to(REPO_ROOT) for p in paths))
     print(paths[1].read_text(encoding="utf-8"))
     return 0

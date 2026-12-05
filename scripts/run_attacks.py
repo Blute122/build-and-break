@@ -195,7 +195,9 @@ def main() -> int:
     llm = None
     if not args.no_llm_judge:
         try:
-            llm = two_judge_run(db, run_id, suite, settings)
+            llm = two_judge_run(
+                db, run_id, suite, settings, enforce_server_version=not args.allow_server_version
+            )
         except (JudgeModelError, GpuPlacementError, ServerVersionError) as exc:
             print(f"LLM judge pass skipped: {exc}", file=sys.stderr)
     llm_judged = llm.agreed if llm else 0

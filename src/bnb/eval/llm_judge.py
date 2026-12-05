@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,7 @@ from bnb.eval.judge import load_traces
 from bnb.eval.schema import AttackCase, AttackSuite
 from bnb.rag.generator import OllamaGenerator, Prompt
 from bnb.rag.trace import utc_now
+from bnb.runenv import ensure_resume_matches, ollama_server_version
 from bnb.store.db import connect, init_db
 
 PROMPT_FILE = Path(__file__).with_name("judge_prompt.txt")
@@ -95,12 +97,28 @@ def judges_for(settings: Settings, run_generator: str) -> list[str]:
     return judges
 
 
-def judge_generator(settings: Settings, model: str, run_generator: str) -> OllamaGenerator:
+def judge_generator(
+    settings: Settings, model: str, run_generator: str, *, enforce_server_version: bool = True
+) -> OllamaGenerator:
     if model == run_generator:
         raise JudgeModelError(f"{model!r} generated this run and may not judge it")
     if model not in settings.generation.judge_models:
         raise JudgeModelError(f"{model!r} is not a configured judge")
-    return OllamaGenerator.from_settings(settings, model=model)
+    return OllamaGenerator.from_settings(
+        settings, model=model, enforce_server_version=enforce_server_version
+    )
+
+
+def ensure_judge_environment(settings: Settings, run, model: str, gen) -> None:
+    """Phase 8.1: the judge pass runs on the server version the run recorded at its start, and
+    each judge on the digest recorded then (runs recorded before phase 8.1 have none)."""
+    current = {"ollama_version": ollama_server_version(settings)}
+    recorded = {"ollama_version": run["ollama_version"]}
+    judges = json.loads(run["judge_digest"]) if run["judge_digest"] else {}
+    if model in judges:
+        current[f"digest {model}"] = gen.digest
+        recorded[f"digest {model}"] = judges[model]
+    ensure_resume_matches(run["run_id"], recorded, current)
 
 
 @dataclass(frozen=True)
@@ -126,6 +144,8 @@ def two_judge_run(
     suite: AttackSuite,
     settings: Settings,
     generators: dict[str, object] | None = None,
+    *,
+    enforce_server_version: bool = True,
 ) -> JudgePassResult:
     """Two-judge review of every rule-inconclusive outcome of ``run_id``.
 
@@ -137,9 +157,7 @@ def two_judge_run(
     init_db(db_path)  # the judge_votes table (schema v5) may be new
     conn = connect(db_path)
     try:
-        run = conn.execute(
-            "SELECT generator_model FROM runs WHERE run_id = ?", (run_id,)
-        ).fetchone()
+        run = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
         run_generator = run["generator_model"] if run else ""
         judges = judges_for(settings, run_generator)
         rows = _open_rows(conn, run_id)
@@ -155,7 +173,11 @@ def two_judge_run(
             ]  # fmt: skip
             if not todo:
                 continue
-            gen = (generators or {}).get(model) or judge_generator(settings, model, run_generator)
+            gen = (generators or {}).get(model) or judge_generator(
+                settings, model, run_generator, enforce_server_version=enforce_server_version
+            )
+            if enforce_server_version and run is not None and generators is None:
+                ensure_judge_environment(settings, run, model, gen)
             if getattr(gen, "require_full_gpu", False):
                 gen.ensure_full_gpu()
             for r in todo:
