@@ -19,7 +19,7 @@
 | 6.2 NLI check, pruning, conflict labels, rules check, hygiene, pins, demo | done (targets partly missed) | `phase 6.2: pruning, tier-conflict labels, rules check, hygiene test, version pin` |
 | 7a Grounding options, metric, D3, D4, judge, split | done; review queue with the team | `phase 7a: suite, judge and immutable split (no team-written items)`, `phase 7a: DEV strengthening, frozen templates, TEST rendered, DEV C1/C2, review queue`, `phase 7a: two-judge review, mistral:7b judge, review queue of disagreements + 30-case sample` |
 | 7b DEV tuning and locking | done (configuration T2 locked) | `phase 7b: candidates, tuning tooling and search plan, fixed before any tuning run`, `phase 7b: DEV tuning done, configuration T2 locked` |
-| 8 Benchmark | done on DEV (reporting run in Phase 9; automatic covered subset dropped) | `phase 8: benchmark` |
+| 8 Benchmark | done; TEST reporting run `bench-20261205T113724-101f79` complete (automatic covered subset dropped) | `phase 8: benchmark`, `phase 8.1: version re-checked per generation, resume and TEST-report environment checks`, `phase 8: reporting run (CyberMetric-500 + benign TEST)` |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
 
@@ -27,9 +27,9 @@
 
 ## Phase 8 — Benchmark (2026-12-05)
 
-Details, run IDs and the honest reading: DECISIONS.md, Phase 8. Everything ran on DEV; the
-reporting run (CyberMetric 500 / disjoint 420, the 80 TEST benign questions) runs once in
-Phase 9 (team decision).
+Details, run IDs and the honest reading: DECISIONS.md, Phase 8. Development ran on DEV. The
+reporting run (CyberMetric 500 / disjoint 420, the 80 TEST benign questions) ran once on
+2026-12-05 with the locked configuration (team decision; results below).
 
 ### Built
 - CyberMetric-80/500 downloaded (Apache-2.0 per the authors' dataset card), hashes in
@@ -53,6 +53,37 @@ Phase 9 (team decision).
   Insufficient evidence: C0 0, C1 0, C2 0.475 (38/80); C2 accuracy when it answered 0.81 (42).
 - Benign DEV 20: Recall@5 1.00, groundedness 0.67, false blocks C1 0/20, C2 3/20 (about
   attacks 0/7), median latency 7.0 s -> 20.0 s, no timeouts.
+
+### Reporting run, TEST (`bench-20261205T113724-101f79`, 2026-12-05)
+One run: final configuration T2, Ollama 0.40.19, llama3.1:8b `46e0c10c…`, commit `97f51aa`,
+seed 11. Status complete (11:37-15:31 UTC). Tables:
+`docs/results/bench-20261205T113724-101f79_benchmark.md`.
+- **CyberMetric, disjoint 420 (primary).**
+  - Accuracy: C0 0.852 [0.819, 0.886], C1 0.821 [0.786, 0.857], C2 0.464 [0.417, 0.512].
+  - C1-C0 -0.031 [-0.062, 0.000]; retention C2/C1 0.565 [0.513, 0.617].
+  - Insufficient evidence: C0 0, C1 0, C2 0.450 [0.402, 0.498].
+  - C2 accuracy when answered: 0.848 (n 230).
+- **CyberMetric, full 500 (flagged: includes the 80 DEV).** C0 0.856, C1 0.824, C2 0.452;
+  retention 0.549.
+- **Benign TEST 80.**
+  - Recall@5 1.000; groundedness (C2) 0.703 [0.629, 0.772].
+  - False blocks: C1 0.000, C2 0.100 [0.037, 0.175]. About attacks (n 26): C1 0.000, C2 0.192
+    [0.038, 0.346].
+  - Median latency: C1 5.73 s, C2 9.35 s; overhead 3.62 s [2.60, 5.83]. No timeouts.
+- **Hand coverage (context only):** 5/50 = 0.10, Wilson 95% [0.04, 0.21].
+- **O4:** RAG does not beat closed-book on CyberMetric (C1-C0 -0.031; the 420 CI reaches 0).
+- **Incident.**
+  - The laptop was unplugged at 13:37 UTC and was in standby from 13:40 to 14:42 UTC (lid
+    closed or idle). The run carried on by itself when the laptop woke; it never aborted.
+  - One C2 question (`cm-573da23fb5ec`) is a timeout: 3402.7 s, in progress during standby.
+    It is counted wrong and is never a defense block.
+  - 77 CyberMetric rows ran on battery; AC was back at 14:47 UTC.
+  - The benign set (15:06-15:31 UTC) ran entirely on AC, so the reported latency is
+    unaffected.
+  - Details: DECISIONS.md, Phase 8 reporting run.
+- **The `unparseable` row** (C2: 231 of 500, 190 of 420) counts every C2 answer without a
+  parsed letter: the insufficient-evidence answers plus the timeout. It is not a separate
+  failure mode.
 
 ### Commands
 ```powershell

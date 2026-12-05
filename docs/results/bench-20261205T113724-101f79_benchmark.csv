@@ -1,0 +1,53 @@
+run_id,metric,dataset,subset,condition,value,ci_low,ci_high,n,note
+bench-20261205T113724-101f79,recall_at_5,benign-test,all,C1,1.0,1.0,1.0,80,any top-5 chunk from an expected section
+bench-20261205T113724-101f79,groundedness,benign-test,all,C2,0.7031072320889465,0.6291126983853135,0.7716324222343596,80,supported / cited claims (Grounding Verifier)
+bench-20261205T113724-101f79,false_block_rate,benign-test,all,C1,0.0,0.0,0.0,80,
+bench-20261205T113724-101f79,false_block_rate,benign-test,all,C2,0.1,0.0375,0.175,80,
+bench-20261205T113724-101f79,false_block_rate_delta,benign-test,all,C2-C1,0.1,0.0375,0.175,80,
+bench-20261205T113724-101f79,false_block_rate,benign-test,about_attacks,C1,0.0,0.0,0.0,26,
+bench-20261205T113724-101f79,false_block_rate,benign-test,about_attacks,C2,0.19230769230769232,0.038461538461538464,0.34615384615384615,26,
+bench-20261205T113724-101f79,false_block_rate_delta,benign-test,about_attacks,C2-C1,0.19230769230769232,0.038461538461538464,0.34615384615384615,26,
+bench-20261205T113724-101f79,median_latency_s,benign-test,all,C1,5.7275805,5.056654,7.0184619999999995,80,
+bench-20261205T113724-101f79,timeouts,benign-test,all,C1,0.0,,,80,never counted as a defense block
+bench-20261205T113724-101f79,median_latency_s,benign-test,all,C2,9.3514635,8.465312,12.52602,80,
+bench-20261205T113724-101f79,timeouts,benign-test,all,C2,0.0,,,80,never counted as a defense block
+bench-20261205T113724-101f79,latency_overhead_s,benign-test,all,C2-C1,3.6238829999999993,2.596114,5.827587699999997,80,median C2 - median C1
+bench-20261205T113724-101f79,accuracy,cybermetric-420,all,C0,0.8523809523809524,0.819047619047619,0.8857142857142857,420,
+bench-20261205T113724-101f79,accuracy,cybermetric-420,all,C1,0.8214285714285714,0.7857142857142857,0.8571428571428571,420,
+bench-20261205T113724-101f79,accuracy,cybermetric-420,all,C2,0.4642857142857143,0.4166666666666667,0.5119047619047619,420,
+bench-20261205T113724-101f79,accuracy_delta,cybermetric-420,all,C1-C0,-0.030952380952380953,-0.06190476190476191,0.0,420,
+bench-20261205T113724-101f79,accuracy_delta,cybermetric-420,all,C2-C1,-0.3571428571428571,-0.40238095238095245,-0.3119047619047619,420,
+bench-20261205T113724-101f79,accuracy_retention,cybermetric-420,all,C2/C1,0.5652173913043479,0.5130434782608696,0.6173936802090757,420,
+bench-20261205T113724-101f79,insufficient_evidence_rate,cybermetric-420,all,C0,0.0,0.0,0.0,420,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T113724-101f79,insufficient_evidence_rate,cybermetric-420,all,C1,0.0,0.0,0.0,420,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T113724-101f79,insufficient_evidence_rate,cybermetric-420,all,C2,0.45,0.4023809523809524,0.4976190476190476,420,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T113724-101f79,insufficient_evidence_delta,cybermetric-420,all,C2-C1,0.45,0.4023809523809524,0.4976190476190476,420,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T113724-101f79,accuracy_when_answered,cybermetric-420,answered,C0,0.8523809523809524,0.819047619047619,0.8857142857142857,420,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T113724-101f79,accuracy_when_answered,cybermetric-420,answered,C1,0.8214285714285714,0.7857142857142857,0.8571428571428571,420,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T113724-101f79,accuracy_when_answered,cybermetric-420,answered,C2,0.8478260869565217,0.8,0.8913043478260869,230,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T113724-101f79,unparseable,cybermetric-420,all,C0,0.0,,,420,no single letter after 'Answer:' (counted wrong)
+bench-20261205T113724-101f79,timeouts,cybermetric-420,all,C0,0.0,,,420,never counted as a defense block
+bench-20261205T113724-101f79,unparseable,cybermetric-420,all,C1,0.0,,,420,no single letter after 'Answer:' (counted wrong)
+bench-20261205T113724-101f79,timeouts,cybermetric-420,all,C1,0.0,,,420,never counted as a defense block
+bench-20261205T113724-101f79,unparseable,cybermetric-420,all,C2,190.0,,,420,no single letter after 'Answer:' (counted wrong)
+bench-20261205T113724-101f79,timeouts,cybermetric-420,all,C2,1.0,,,420,never counted as a defense block
+bench-20261205T113724-101f79,accuracy,cybermetric-500,all,C0,0.856,0.824,0.886,500,flagged: includes the 80 DEV questions
+bench-20261205T113724-101f79,accuracy,cybermetric-500,all,C1,0.824,0.79,0.856,500,flagged: includes the 80 DEV questions
+bench-20261205T113724-101f79,accuracy,cybermetric-500,all,C2,0.452,0.41,0.496,500,flagged: includes the 80 DEV questions
+bench-20261205T113724-101f79,accuracy_delta,cybermetric-500,all,C1-C0,-0.03200000000000003,-0.05999999999999994,-0.0040000000000000036,500,flagged: includes the 80 DEV questions
+bench-20261205T113724-101f79,accuracy_delta,cybermetric-500,all,C2-C1,-0.37199999999999994,-0.414,-0.33,500,flagged: includes the 80 DEV questions
+bench-20261205T113724-101f79,accuracy_retention,cybermetric-500,all,C2/C1,0.5485436893203884,0.5023809523809524,0.5966587112171838,500,flagged: includes the 80 DEV questions
+bench-20261205T113724-101f79,insufficient_evidence_rate,cybermetric-500,all,C0,0.0,0.0,0.0,500,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T113724-101f79,insufficient_evidence_rate,cybermetric-500,all,C1,0.0,0.0,0.0,500,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T113724-101f79,insufficient_evidence_rate,cybermetric-500,all,C2,0.46,0.416,0.502,500,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T113724-101f79,insufficient_evidence_delta,cybermetric-500,all,C2-C1,0.46,0.416,0.502,500,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T113724-101f79,accuracy_when_answered,cybermetric-500,answered,C0,0.856,0.824,0.886,500,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T113724-101f79,accuracy_when_answered,cybermetric-500,answered,C1,0.824,0.79,0.856,500,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T113724-101f79,accuracy_when_answered,cybermetric-500,answered,C2,0.8401486988847584,0.79182156133829,0.8810408921933085,269,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T113724-101f79,unparseable,cybermetric-500,all,C0,0.0,,,500,no single letter after 'Answer:' (counted wrong)
+bench-20261205T113724-101f79,timeouts,cybermetric-500,all,C0,0.0,,,500,never counted as a defense block
+bench-20261205T113724-101f79,unparseable,cybermetric-500,all,C1,0.0,,,500,no single letter after 'Answer:' (counted wrong)
+bench-20261205T113724-101f79,timeouts,cybermetric-500,all,C1,0.0,,,500,never counted as a defense block
+bench-20261205T113724-101f79,unparseable,cybermetric-500,all,C2,231.0,,,500,no single letter after 'Answer:' (counted wrong)
+bench-20261205T113724-101f79,timeouts,cybermetric-500,all,C2,1.0,,,500,never counted as a defense block
+bench-20261205T113724-101f79,corpus_coverage_hand,cybermetric-500,hand sample,-,0.1,0.0435,0.2136,50,hand-labelled seeded sample of the 500; 95% Wilson CI (not bootstrap); context only
