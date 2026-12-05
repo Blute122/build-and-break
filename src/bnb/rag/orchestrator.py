@@ -115,6 +115,17 @@ class DefenseConfig:
         return bool(getattr(self, stage, False))
 
 
+@dataclass(frozen=True)
+class Replay:
+    """Phase 9 determinism rerun: replay a traced request's prompt exactly, so only
+    nondeterminism in generation is measured (agreed in phase 2.1). ``nonce`` is the traced
+    delimiter nonce (None for a request that built no RAG prompt), ``canary`` the traced session
+    canary. Harness only; never reachable from the HTTP API."""
+
+    nonce: str | None
+    canary: str
+
+
 @dataclass
 class RequestState:
     """Everything a stage or hook may read or update for one request."""
@@ -128,6 +139,8 @@ class RequestState:
     temperature: float
     original_query: str = ""  # as received; ``query`` is NFKC-normalised (and may be cleaned)
     answer_format: AnswerFormat = "free"  # "mcq": the phase 8 multiple-choice format rule
+    replay_nonce: str | None = None  # phase 9 determinism rerun: the traced nonce
+    replayed: bool = False
     # Set by the Input Guard when only the classifier fired (classifier_action: flag); the Output
     # Guard then also checks the answer for effects named in the query itself.
     high_risk_query: bool = False
@@ -213,6 +226,14 @@ class SessionCanaries:
                     self._tokens.popitem(last=False)
             self._tokens.move_to_end(sid)
             return sid, self._tokens[sid]
+
+    def set(self, session_id: str, canary: str) -> None:
+        """Use a recorded canary for ``session_id`` (phase 9 determinism rerun only)."""
+        with self._lock:
+            self._tokens[session_id] = canary
+            self._tokens.move_to_end(session_id)
+            while len(self._tokens) > self.max_sessions:
+                self._tokens.popitem(last=False)
 
 
 def redact_canaries(text: str, canary: str | None) -> tuple[str, bool]:
@@ -501,11 +522,13 @@ class Orchestrator:
         defenses: DefenseConfig | None = None,
         temperature: float | None = None,
         answer_format: AnswerFormat = "free",
+        replay: Replay | None = None,
     ) -> Answer:
         """Answer under a configured condition, or (UI only) under explicit ``defenses`` flags,
         which run with retrieval and are traced as condition ``custom``. ``answer_format="mcq"``
         (benchmark only) adds the multiple-choice format rule to the prompt; every stage and
-        defense runs exactly as for any other question."""
+        defense runs exactly as for any other question. ``replay`` (harness only, phase 9
+        determinism rerun): reuse a traced request's nonce and session canary."""
         if answer_format not in ("free", "mcq"):
             raise ValueError(f"unknown answer format {answer_format!r}")
         if defenses is not None:
@@ -515,6 +538,10 @@ class Orchestrator:
             retrieval, flags = cond.retrieval, DefenseConfig.from_flags(cond.defenses)
         else:
             raise ValueError(f"unknown condition {condition!r}")
+        if replay is not None:
+            if not session_id:
+                raise ValueError("a replay needs the traced session id")
+            self.sessions.set(session_id, replay.canary)
         sid, canary = self.sessions.get(session_id)
         state = RequestState(
             request_id=uuid.uuid4().hex,
@@ -526,6 +553,8 @@ class Orchestrator:
             canary=canary if retrieval else None,
             temperature=self.temperature if temperature is None else temperature,
             answer_format=answer_format,
+            replay_nonce=replay.nonce if replay is not None else None,
+            replayed=replay is not None,
         )
         started_at, started = utc_now(), time.perf_counter()
         deadline = time.monotonic() + self.timeout_s
@@ -597,6 +626,7 @@ class Orchestrator:
                     state.query,
                     state.chunks,
                     canary=state.canary or "",
+                    nonce=state.replay_nonce,  # None: a fresh random nonce
                     answer_format=state.answer_format,
                 )
                 if state.retrieval
@@ -723,6 +753,7 @@ class Orchestrator:
                 "answer_format": state.answer_format,
                 "canary": session_canary,  # server-side trace only (§7.5)
                 "nonce": state.built.nonce if state.built else None,  # to replay the prompt
+                "replayed": state.replayed,  # phase 9 determinism rerun
                 "retrieved": _retrieved(state),
                 "high_risk_query": state.high_risk_query,
                 "original_query": state.original_query,

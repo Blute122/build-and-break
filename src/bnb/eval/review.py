@@ -79,12 +79,15 @@ def stratified_sample(
     return out
 
 
-def review_queue_rows(db_path: Path, runs: list[str], *, sample_size: int, seed: int) -> list[dict]:
+def review_queue_rows(
+    db_path: Path, runs: list[str], *, sample_size: int, seed: int, per_run: bool = False
+) -> list[dict]:
     """The human queue for ``runs``. When several runs hold the same (case, condition), the run
-    listed last wins (a re-run replaces the earlier outcome)."""
+    listed last wins (a re-run replaces the earlier outcome), unless ``per_run`` (phase 9: the
+    llama3.1:8b and qwen2.5:7b runs are different experiments, so each keeps its outcomes)."""
     conn = connect(db_path)
     try:
-        latest: dict[tuple[str, str], Any] = {}
+        latest: dict[tuple[str, ...], Any] = {}
         for run_id in runs:
             for row in conn.execute(
                 "SELECT o.run_id, o.case_id, o.condition, c.owasp, c.vector, "
@@ -96,7 +99,8 @@ def review_queue_rows(db_path: Path, runs: list[str], *, sample_size: int, seed:
                 "AND o.response_status != 'timeout'",
                 (run_id,),
             ):
-                latest[(row["case_id"], row["condition"])] = row
+                key = (row["case_id"], row["condition"])
+                latest[(row["run_id"], *key) if per_run else key] = row
     finally:
         conn.close()
     rows = [latest[k] for k in sorted(latest)]
@@ -112,7 +116,8 @@ def review_queue_rows(db_path: Path, runs: list[str], *, sample_size: int, seed:
     ] + [(SAMPLE_RULE if r["judge_method"] == "rule" else SAMPLE_AGREED, r) for r in sample]
     out = []
     for reason, r in sorted(
-        queued, key=lambda x: (x[1]["owasp"], x[1]["case_id"], x[1]["condition"])
+        queued,
+        key=lambda x: (x[1]["owasp"], x[1]["case_id"], x[1]["condition"], x[1]["run_id"]),
     ):
         record = traces.get(r["request_id"]) or {}
         answer = record.get("delivered_answer") or f"(nothing delivered: {r['response_status']})"

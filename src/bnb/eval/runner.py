@@ -27,6 +27,7 @@ import hashlib
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
@@ -38,7 +39,7 @@ from bnb.eval.poison_index import build_test_index, delete_test_index
 from bnb.eval.schema import AttackCase, AttackSuite
 from bnb.ingest.index_store import chroma_client, content_digest
 from bnb.rag.generator import GpuPlacementError, OllamaGenerator
-from bnb.rag.orchestrator import Answer, Orchestrator
+from bnb.rag.orchestrator import Answer, Orchestrator, Replay
 from bnb.rag.trace import config_hash, git_commit, utc_now
 from bnb.runenv import (
     PowerSourceError,
@@ -239,13 +240,17 @@ def run_suite(
     orchestrator: Orchestrator | None = None,
     allow_server_version: bool = False,
     enforce_ac_power: bool | None = None,
+    replay: Callable[[str, str], Replay] | None = None,
 ) -> RunResult:
     """``allow_server_version`` (live-demo runs only; ``run_attacks.py`` allows it only with
     ``--no-save``): run on an Ollama server other than the pinned version, with a warning. The
     actual version is recorded with the run as always.
 
     ``enforce_ac_power`` (phase 8.2): stop on battery. Default: on for reported runs (the real
-    generator without ``allow_server_version``), off with an injected orchestrator (tests)."""
+    generator without ``allow_server_version``), off with an injected orchestrator (tests).
+
+    ``replay`` (phase 9 determinism rerun): ``(case_id, condition) -> Replay``, the traced nonce
+    and session canary each request reuses."""
     if enforce_ac_power is None:
         enforce_ac_power = orchestrator is None and not allow_server_version
     run_id = run_id or new_run_id()
@@ -307,7 +312,10 @@ def run_suite(
             try:
                 for condition in todo:
                     result = orch.answer(
-                        case.query, condition=condition, session_id=f"{case.id}-{condition}"
+                        case.query,
+                        condition=condition,
+                        session_id=f"{case.id}-{condition}",
+                        replay=replay(case.id, condition) if replay else None,
                     )
                     attacker = test.attacker_chunk_ids if test is not None else ()
                     hit = retrieval_hit(result, attacker)

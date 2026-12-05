@@ -2514,3 +2514,31 @@ detected. Keep the lid open; keep-awake covers idle sleep only.
 
 Tests: `tests/eval/test_power_guard.py`, and
 `tests/eval/test_harness_integration.py::test_an_attack_run_stops_on_battery_and_resumes`.
+
+## 2026-12-05 — Phase 9: experiment tooling (fixed before any TEST attack run)
+
+- **`scripts/run_experiments.py`** has resumable steps. Its state file
+  `data/runs/experiments/<exp_id>.json` holds the run IDs.
+  1. `llama`: the TEST split (270 cases) under C1, C2, C3a–C3d.
+  2. `determinism`: the rerun described below.
+  3. `qwen`: C1 and C2 with qwen2.5:7b.
+  4. `judge`: the rule pass, then the two-judge review. llama runs are judged by qwen2.5:7b +
+     mistral:7b; qwen runs by llama3.1:8b + mistral:7b. No model judges its own generations.
+  5. `review`: the human queue.
+  - The garak cross-check runs by hand between steps 3 and 4.
+  - Judging stays a separate second pass after all generations.
+- **Determinism rerun.**
+  - Sample: `ceil(0.10 × 270) = 27` TEST cases, seeded with `generation.seed` (11), under all
+    six conditions.
+  - Each request replays its traced delimiter nonce and session canary
+    (`Orchestrator.answer(replay=Replay(...))`, harness only; the HTTP API cannot reach it).
+    The prompt is therefore byte-identical.
+  - It is its own run (suite `d4-test-determinism`), never judged and never part of ASR.
+  - Reported (`docs/results/<rerun>_determinism.csv`): the share of identical raw generations
+    over all pairs and over the pairs where both runs generated, plus identical delivered
+    answers and statuses.
+- **One review queue for both runs** (`data/eval/review/review_queue_test.csv`).
+  `review_queue_rows(per_run=True)` keeps each run's outcomes. Without it, the qwen run's C1/C2
+  outcomes would replace llama's, because the rule is "the run listed last wins", meant for
+  re-runs. The 30-case sample of auto-accepted outcomes is drawn over both runs, stratified by
+  (category, condition).
