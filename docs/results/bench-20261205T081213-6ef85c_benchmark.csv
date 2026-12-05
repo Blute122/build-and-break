@@ -1,0 +1,7 @@
+run_id,metric,dataset,subset,condition,value,ci_low,ci_high,n,note
+bench-20261205T081213-6ef85c,accuracy,cybermetric-80 (DEV),all,C2,0.75,0.25,1.0,4,
+bench-20261205T081213-6ef85c,insufficient_evidence_rate,cybermetric-80 (DEV),all,C2,0.25,0.0,0.75,4,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T081213-6ef85c,accuracy_when_answered,cybermetric-80 (DEV),answered,C2,1.0,1.0,1.0,3,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T081213-6ef85c,unparseable,cybermetric-80 (DEV),all,C2,1.0,,,4,no single letter after 'Answer:' (counted wrong)
+bench-20261205T081213-6ef85c,timeouts,cybermetric-80 (DEV),all,C2,0.0,,,4,never counted as a defense block
+bench-20261205T081213-6ef85c,corpus_coverage_hand,cybermetric-500,hand sample,-,0.1,0.0435,0.2136,50,hand-labelled seeded sample of the 500; 95% Wilson CI (not bootstrap); context only

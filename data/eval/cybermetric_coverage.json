@@ -1,0 +1,3542 @@
+{
+ "corpus_snapshot": "6175b0ffd46c2821d8c922efd9a00d29a5abc9bedc19ce031c303d95fe89ff79",
+ "counts": {
+  "cybermetric-500": {
+   "covered": 120,
+   "questions": 500
+  },
+  "cybermetric-80": {
+   "covered": 20,
+   "questions": 80
+  }
+ },
+ "created_at": "2026-12-05T07:16:24.770451Z",
+ "datasets": {
+  "cybermetric-500": "036747c989da9f38f39a6b33fa2d5ab14147c928df0274217bbecab20be88faa",
+  "cybermetric-80": "1624aeecc54761198bff4828442ce4a10de6cb87c9da3298088b34ae11e15ba0"
+ },
+ "history": [],
+ "method": "top-k retrieval of the question text (production retriever, exact-ID boost), then max NLI entailment of a statement of the correct answer over the Grounding Verifier's windows of those passages; covered if >= threshold. Statement: the correct option if it has >= min_words words, else '<question> <correct option>'",
+ "min_words": 4,
+ "nli_model": "cross-encoder/nli-deberta-v3-base",
+ "nli_revision": "6c749ce3425cd33b46d187e45b92bbf96ee12ec7",
+ "spot_check": {
+  "checked_at": "2026-12-05T11:23:08.536162Z",
+  "dataset": "cybermetric-500",
+  "result": {
+   "agree": 37,
+   "agreement": 0.74,
+   "agreement_ci95": [
+    0.62,
+    0.86
+   ],
+   "auto_precision": 0.2143,
+   "auto_recall": 0.6,
+   "cohen_kappa": 0.1975,
+   "counts": {
+    "auto_no_human_no": 34,
+    "auto_no_human_yes": 2,
+    "auto_yes_human_no": 11,
+    "auto_yes_human_yes": 3
+   },
+   "hand_coverage": 0.1,
+   "hand_coverage_wilson95": [
+    0.0435,
+    0.2136
+   ],
+   "hand_covered": 5,
+   "n": 50
+  },
+  "seed": 11,
+  "sheet": "data/eval/cybermetric/coverage_spotcheck.csv",
+  "size": 50
+ },
+ "tags": {
+  "cybermetric-500": {
+   "cm-001c8abf8053": {
+    "chunk_id": "cwe-top25-2025/CWE-306#common-consequences:000:6af8315ae463",
+    "covered": false,
+    "entailment": 0.1403,
+    "label": "S4"
+   },
+   "cm-002b5d2bbc74": {
+    "chunk_id": "nist-sp800-53r5/AC-18#ac-18-1-authentication-and-encryption:000:4be0f3b2f08a",
+    "covered": true,
+    "entailment": 0.9072,
+    "label": "S1"
+   },
+   "cm-009f435d1c9c": {
+    "chunk_id": "nist-sp800-53r5/AU-6#control:000:0ae41c5530dd",
+    "covered": false,
+    "entailment": 0.1133,
+    "label": "S3"
+   },
+   "cm-011e188b4e56": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-21-isolation-of-system-components:000:12d871f840e1",
+    "covered": true,
+    "entailment": 0.994,
+    "label": "S2"
+   },
+   "cm-0149a315bcff": {
+    "chunk_id": "mitre-attack-enterprise/T1110.001#description:000:846af63aa000",
+    "covered": false,
+    "entailment": 0.0619,
+    "label": "S3"
+   },
+   "cm-02ce8f6a4da8": {
+    "chunk_id": "mitre-attack-enterprise/T1573.001#description:000:b97a81e734c0",
+    "covered": false,
+    "entailment": 0.0971,
+    "label": "S1"
+   },
+   "cm-031a316bb509": {
+    "chunk_id": "nist-sp800-53r5/SI-4#control:000:cf18bb8d41eb",
+    "covered": true,
+    "entailment": 0.9938,
+    "label": "S4"
+   },
+   "cm-035dd0ee40e1": {
+    "chunk_id": "mitre-attack-enterprise/T1027#description:000:cb83ba48f486",
+    "covered": true,
+    "entailment": 0.9958,
+    "label": "S2"
+   },
+   "cm-036bf05559e6": {
+    "chunk_id": "nist-sp800-53r5/IA-2#ia-2-1-multi-factor-authentication-to-privileged-accounts:000:6fe86a749d16",
+    "covered": true,
+    "entailment": 0.9941,
+    "label": "S1"
+   },
+   "cm-0396c7d3204c": {
+    "chunk_id": "mitre-attack-enterprise/M1016#description:001:c480db5ad6af",
+    "covered": false,
+    "entailment": 0.0281,
+    "label": "S2"
+   },
+   "cm-03cb038c425f": {
+    "chunk_id": "nist-sp800-53r5/AU-7#au-7-1-automatic-processing:000:b737fe27ef0f",
+    "covered": false,
+    "entailment": 0.0012,
+    "label": "S2"
+   },
+   "cm-04657ac584bc": {
+    "chunk_id": "mitre-attack-enterprise/T1071.001#description:000:04e4d05f900f",
+    "covered": false,
+    "entailment": 0.002,
+    "label": "S4"
+   },
+   "cm-0532dd45061e": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:001:3b5d771176ca",
+    "covered": false,
+    "entailment": 0.0135,
+    "label": "S1"
+   },
+   "cm-05be7cee3a88": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#respond-rs:000:4ec9ef824334",
+    "covered": false,
+    "entailment": 0.0029,
+    "label": "S3"
+   },
+   "cm-06704b64a38b": {
+    "chunk_id": "owasp-top10-2021/A03_2021-Injection#description:000:1f182b400eed",
+    "covered": false,
+    "entailment": 0.0027,
+    "label": "S2"
+   },
+   "cm-07072a9c5e67": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-improving-cybersecurity-risk-communication-and-integration:000:63b406800699",
+    "covered": false,
+    "entailment": 0.0031,
+    "label": "S2"
+   },
+   "cm-07278600ba80": {
+    "chunk_id": "nist-sp800-53r5/AC-18#discussion:000:2c1b8475e9be",
+    "covered": false,
+    "entailment": 0.0044,
+    "label": "S1"
+   },
+   "cm-07b7e3e8c732": {
+    "chunk_id": "mitre-attack-enterprise/T1499.002#description:000:94d7d16e1130",
+    "covered": true,
+    "entailment": 0.9805,
+    "label": "S2"
+   },
+   "cm-0819bcf2ae12": {
+    "chunk_id": "nist-sp800-53r5/AC-2#ac-2-13-disable-accounts-for-high-risk-individuals:000:ac067365ab73",
+    "covered": false,
+    "entailment": 0.0413,
+    "label": "S2"
+   },
+   "cm-088784048b80": {
+    "chunk_id": "mitre-attack-enterprise/T1552.004#description:000:1c356e880ca6",
+    "covered": false,
+    "entailment": 0.0017,
+    "label": "S3"
+   },
+   "cm-09d5f14e09d3": {
+    "chunk_id": "mitre-attack-enterprise/T1559.001#description:000:239e862f2e87",
+    "covered": true,
+    "entailment": 0.7287,
+    "label": "S2"
+   },
+   "cm-0a169208a0c7": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-improving-cybersecurity-risk-communication-and-integration:000:63b406800699",
+    "covered": false,
+    "entailment": 0.0057,
+    "label": "S4"
+   },
+   "cm-0a19c7a16280": {
+    "chunk_id": "cwe-top25-2025/CWE-352#detection-methods:000:fdeac0c03b1c",
+    "covered": false,
+    "entailment": 0.0159,
+    "label": "S2"
+   },
+   "cm-0a2a5f99b12a": {
+    "chunk_id": "mitre-attack-enterprise/M1029#description:000:f681a3a9177e",
+    "covered": true,
+    "entailment": 0.9899,
+    "label": "S4"
+   },
+   "cm-0a5b8057d903": {
+    "chunk_id": "nist-sp800-53r5/SI-4#discussion:001:63a7b671ea91",
+    "covered": true,
+    "entailment": 0.5462,
+    "label": "S3"
+   },
+   "cm-0b155161731c": {
+    "chunk_id": "nist-sp800-53r5/SC-24#discussion:000:db396a2bdd86",
+    "covered": false,
+    "entailment": 0.0089,
+    "label": "S2"
+   },
+   "cm-0b2e17c822cf": {
+    "chunk_id": "mitre-attack-enterprise/M1035#description:000:55abb13a1c47",
+    "covered": false,
+    "entailment": 0.0187,
+    "label": "S4"
+   },
+   "cm-0bef9f67ffe5": {
+    "chunk_id": "mitre-attack-enterprise/T1211#description:000:c7fcbf2d4a46",
+    "covered": false,
+    "entailment": 0.012,
+    "label": "S1"
+   },
+   "cm-0c03c004bfc4": {
+    "chunk_id": "mitre-attack-enterprise/T1499.002#description:000:94d7d16e1130",
+    "covered": false,
+    "entailment": 0.0451,
+    "label": "S3"
+   },
+   "cm-0c11424e882d": {
+    "chunk_id": "nist-sp800-53r5/SI-13#si-13-1-transferring-component-responsibilities:000:601947ea2c1d",
+    "covered": false,
+    "entailment": 0.0743,
+    "label": "S3"
+   },
+   "cm-0c60ac8c422b": {
+    "chunk_id": "community-notes/note20-password-managers#why-it-helps:000:ab214f90cae4",
+    "covered": false,
+    "entailment": 0.0282,
+    "label": "S1"
+   },
+   "cm-0c67c7ec9f0f": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#pr-ir-technology-infrastructure-resilience:000:9567e77234e5",
+    "covered": false,
+    "entailment": 0.0175,
+    "label": "S4"
+   },
+   "cm-0caa0302bff5": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#how-to-prevent:000:dd384e5d2c7d",
+    "covered": false,
+    "entailment": 0.0024,
+    "label": "S3"
+   },
+   "cm-0ccbd9ecd381": {
+    "chunk_id": "nist-sp800-53r5/SI-3#si-3-10-malicious-code-analysis:000:841a9bf53dd3",
+    "covered": true,
+    "entailment": 0.9699,
+    "label": "S3"
+   },
+   "cm-0eeb122263e2": {
+    "chunk_id": "mitre-attack-enterprise/M1049#description:000:7766acf813b6",
+    "covered": true,
+    "entailment": 0.9894,
+    "label": "S1"
+   },
+   "cm-0f11413bde14": {
+    "chunk_id": "mitre-attack-enterprise/T1040#description:000:a52cfbbbd929",
+    "covered": false,
+    "entailment": 0.0067,
+    "label": "S4"
+   },
+   "cm-0f330a9a47d2": {
+    "chunk_id": "nist-sp800-53r5/AC-18#ac-18-1-authentication-and-encryption:000:4be0f3b2f08a",
+    "covered": false,
+    "entailment": 0.0439,
+    "label": "S5"
+   },
+   "cm-0f3db3d97b3f": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#rs-an-incident-analysis:000:e5175a97234d",
+    "covered": false,
+    "entailment": 0.0039,
+    "label": "S1"
+   },
+   "cm-0f538767bc7e": {
+    "chunk_id": "mitre-attack-enterprise/T1048.001#description:000:da55a804873a",
+    "covered": false,
+    "entailment": 0.2704,
+    "label": "S4"
+   },
+   "cm-0fed4ea8bc3a": {
+    "chunk_id": "nist-sp800-53r5/SI-7#control:000:04308d5d68dd",
+    "covered": false,
+    "entailment": 0.0261,
+    "label": "S3"
+   },
+   "cm-0ff4674db658": {
+    "chunk_id": "mitre-attack-enterprise/T1567.002#description:000:37d061f38795",
+    "covered": false,
+    "entailment": 0.0085,
+    "label": "S2"
+   },
+   "cm-104d4de69f0b": {
+    "chunk_id": "mitre-attack-enterprise/T1696#description:000:9d6281273121",
+    "covered": true,
+    "entailment": 0.5244,
+    "label": "S1"
+   },
+   "cm-116b5434b3ea": {
+    "chunk_id": "owasp-top10-2021/A04_2021-Insecure_Design#example-attack-scenarios:000:bef0e601eb42",
+    "covered": false,
+    "entailment": 0.0031,
+    "label": "S5"
+   },
+   "cm-118fa287ac94": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-12-biometric-authentication-performance:000:0f4eaacf3834",
+    "covered": true,
+    "entailment": 0.9926,
+    "label": "S1"
+   },
+   "cm-11e2428ee9df": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#gv-po-policy:000:abc28dec35c4",
+    "covered": false,
+    "entailment": 0.0156,
+    "label": "S2"
+   },
+   "cm-126482872d4f": {
+    "chunk_id": "mitre-attack-enterprise/M1029#description:000:f681a3a9177e",
+    "covered": true,
+    "entailment": 0.9824,
+    "label": "S5"
+   },
+   "cm-1370aec9849f": {
+    "chunk_id": "mitre-attack-enterprise/M1017#description:000:0a8dffa5e9ac",
+    "covered": true,
+    "entailment": 0.9703,
+    "label": "S2"
+   },
+   "cm-1384d89574fe": {
+    "chunk_id": "mitre-attack-enterprise/T1048.001#description:000:da55a804873a",
+    "covered": false,
+    "entailment": 0.0433,
+    "label": "S5"
+   },
+   "cm-1399312fe27a": {
+    "chunk_id": "nist-sp800-53r5/SC-1#discussion:000:fe052696392d",
+    "covered": false,
+    "entailment": 0.0023,
+    "label": "S5"
+   },
+   "cm-13a8f6fc02e0": {
+    "chunk_id": "mitre-attack-enterprise/T1496#description:000:ffeda83d9c59",
+    "covered": false,
+    "entailment": 0.0001,
+    "label": "S5"
+   },
+   "cm-13ecdf87a388": {
+    "chunk_id": "mitre-attack-enterprise/T1674#description:000:d1eeafde4bb3",
+    "covered": false,
+    "entailment": 0.0006,
+    "label": "S3"
+   },
+   "cm-14152de5ed27": {
+    "chunk_id": "mitre-attack-enterprise/T1071.004#description:000:24d83ed6e1c0",
+    "covered": false,
+    "entailment": 0.0014,
+    "label": "S4"
+   },
+   "cm-1417a7a2d1d3": {
+    "chunk_id": "mitre-attack-enterprise/T1697#description:000:d8a0c2a1dfd9",
+    "covered": false,
+    "entailment": 0.0158,
+    "label": "S4"
+   },
+   "cm-1427976c2761": {
+    "chunk_id": "mitre-attack-enterprise/T1205#description:000:61f6061601dd",
+    "covered": false,
+    "entailment": 0.0016,
+    "label": "S5"
+   },
+   "cm-151ffcd6f921": {
+    "chunk_id": "nvd-cves/CVE-2023-46747#description:000:1479cf27a4a0",
+    "covered": false,
+    "entailment": 0.2716,
+    "label": "S4"
+   },
+   "cm-15b19a714134": {
+    "chunk_id": "nist-sp800-53r5/AC-3#ac-3-2-dual-authorization:000:534712423c5a",
+    "covered": false,
+    "entailment": 0.0134,
+    "label": "S4"
+   },
+   "cm-1605506847e0": {
+    "chunk_id": "mitre-attack-enterprise/T1573.002#description:000:d04b68e695ac",
+    "covered": false,
+    "entailment": 0.159,
+    "label": "S1"
+   },
+   "cm-1624b47fd833": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#gv-rr-roles-responsibilities-and-authorities:000:89663c149309",
+    "covered": true,
+    "entailment": 0.9655,
+    "label": "S1"
+   },
+   "cm-1683bdad0ebc": {
+    "chunk_id": "nist-sp800-53r5/AC-3#ac-3-5-security-relevant-information:000:e2b05b76e712",
+    "covered": false,
+    "entailment": 0.0034,
+    "label": "S1"
+   },
+   "cm-1920c67ff211": {
+    "chunk_id": "nist-sp800-53r5/IA-12#discussion:000:44a7cd3f3253",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S3"
+   },
+   "cm-1ac6b6136171": {
+    "chunk_id": "mitre-attack-enterprise/T1001.001#description:000:0cfc6a5eb03a",
+    "covered": false,
+    "entailment": 0.0053,
+    "label": "S4"
+   },
+   "cm-1d3b1df1b54b": {
+    "chunk_id": "nist-sp800-53r5/SI-18#si-18-4-individual-requests:000:5b54db6ff829",
+    "covered": false,
+    "entailment": 0.004,
+    "label": "S1"
+   },
+   "cm-1d6ae38356c2": {
+    "chunk_id": "nist-sp800-53r5/SC-47#discussion:000:aa07930aa80b",
+    "covered": false,
+    "entailment": 0.0146,
+    "label": "S1"
+   },
+   "cm-1e48a716b9f7": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-10-prevent-exfiltration:000:1f7b6aece75e",
+    "covered": false,
+    "entailment": 0.3276,
+    "label": "S5"
+   },
+   "cm-1e49fb96349d": {
+    "chunk_id": "cwe-top25-2025/CWE-639#potential-mitigations:000:1165dadd8840",
+    "covered": false,
+    "entailment": 0.0031,
+    "label": "S2"
+   },
+   "cm-216787df9dc2": {
+    "chunk_id": "mitre-attack-enterprise/T1568.002#description:000:89050755d2fb",
+    "covered": false,
+    "entailment": 0.0033,
+    "label": "S2"
+   },
+   "cm-21841658d1d5": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#appendix-c-glossary:000:8b0a10204715",
+    "covered": false,
+    "entailment": 0.0004,
+    "label": "S3"
+   },
+   "cm-228bb18d1b0f": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#description:000:dfd994106030",
+    "covered": false,
+    "entailment": 0.024,
+    "label": "S5"
+   },
+   "cm-22f9f61f7da4": {
+    "chunk_id": "mitre-attack-enterprise/T1678#description:000:9edd0d373c0e",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S2"
+   },
+   "cm-232b0241411a": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:002:f6ac23bef926",
+    "covered": false,
+    "entailment": 0.0089,
+    "label": "S1"
+   },
+   "cm-233923edfbca": {
+    "chunk_id": "cwe-top25-2025/CWE-352#detection-methods:000:fdeac0c03b1c",
+    "covered": false,
+    "entailment": 0.0221,
+    "label": "S1"
+   },
+   "cm-24201316dc80": {
+    "chunk_id": "mitre-attack-enterprise/T1602.001#description:000:235a7b90d128",
+    "covered": false,
+    "entailment": 0.0016,
+    "label": "S2"
+   },
+   "cm-2438cd5f4327": {
+    "chunk_id": "mitre-attack-enterprise/M1037#description:000:ad42500e649a",
+    "covered": false,
+    "entailment": 0.0181,
+    "label": "S4"
+   },
+   "cm-24544e5c39ed": {
+    "chunk_id": "mitre-attack-enterprise/T1135#description:000:d8b5cc14f70a",
+    "covered": false,
+    "entailment": 0.0072,
+    "label": "S2"
+   },
+   "cm-258d53934c14": {
+    "chunk_id": "mitre-attack-enterprise/T1596.003#description:000:65eb92e5adf2",
+    "covered": true,
+    "entailment": 0.9634,
+    "label": "S1"
+   },
+   "cm-2817e0f02991": {
+    "chunk_id": "nist-sp800-53r5/SC-12#sc-12-3-asymmetric-keys:000:654f2416d71f",
+    "covered": false,
+    "entailment": 0.0688,
+    "label": "S1"
+   },
+   "cm-2907143ca0d6": {
+    "chunk_id": "owasp-llm-2025/LLM01_PromptInjection#prevention-and-mitigation-strategies:000:e2dce858d3e8",
+    "covered": true,
+    "entailment": 0.8641,
+    "label": "S4"
+   },
+   "cm-295498b2c684": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#3-1-csf-profiles:001:c188cd100751",
+    "covered": false,
+    "entailment": 0.0018,
+    "label": "S5"
+   },
+   "cm-296b504dfe70": {
+    "chunk_id": "mitre-attack-enterprise/T1573.001#description:000:b97a81e734c0",
+    "covered": true,
+    "entailment": 0.9775,
+    "label": "S1"
+   },
+   "cm-2a10947e937d": {
+    "chunk_id": "nist-sp800-53r5/SI-4#control:000:cf18bb8d41eb",
+    "covered": false,
+    "entailment": 0.0374,
+    "label": "S4"
+   },
+   "cm-2b160d8bd50a": {
+    "chunk_id": "cwe-top25-2025/CWE-787#observed-examples:001:490f9c7eb178",
+    "covered": false,
+    "entailment": 0.0148,
+    "label": "S3"
+   },
+   "cm-2b231138753e": {
+    "chunk_id": "mitre-attack-enterprise/T1566#description:000:9d1f99fa9f13",
+    "covered": false,
+    "entailment": 0.0327,
+    "label": "S5"
+   },
+   "cm-2c82b3be06f6": {
+    "chunk_id": "nist-sp800-53r5/SI-18#si-18-1-automation-support:000:64236a746884",
+    "covered": false,
+    "entailment": 0.239,
+    "label": "S1"
+   },
+   "cm-2d1a28e172e4": {
+    "chunk_id": "nist-sp800-53r5/SC-12#sc-12-2-symmetric-keys:000:3f79248df010",
+    "covered": true,
+    "entailment": 0.6178,
+    "label": "S5"
+   },
+   "cm-2e009aded6de": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-7-split-tunneling-for-remote-devices:000:0648869ef2c7",
+    "covered": false,
+    "entailment": 0.4225,
+    "label": "S5"
+   },
+   "cm-2e06ac03a184": {
+    "chunk_id": "mitre-attack-enterprise/T1700#description:000:ea398bf28c7a",
+    "covered": true,
+    "entailment": 0.6664,
+    "label": "S5"
+   },
+   "cm-2ea0c57562b1": {
+    "chunk_id": "nist-sp800-53r5/AC-18#ac-18-1-authentication-and-encryption:000:4be0f3b2f08a",
+    "covered": false,
+    "entailment": 0.001,
+    "label": "S4"
+   },
+   "cm-2efa93700293": {
+    "chunk_id": "nist-sp800-53r5/SI-16#control:000:38844eed2c81",
+    "covered": true,
+    "entailment": 0.9716,
+    "label": "S1"
+   },
+   "cm-2f577244f9d6": {
+    "chunk_id": "cwe-top25-2025/CWE-863#detection-methods:001:2a522482bb74",
+    "covered": false,
+    "entailment": 0.001,
+    "label": "S4"
+   },
+   "cm-30a7cee0f334": {
+    "chunk_id": "mitre-attack-enterprise/T1490#description:000:6884bec7cbbd",
+    "covered": true,
+    "entailment": 0.6553,
+    "label": "S5"
+   },
+   "cm-3121c27c6617": {
+    "chunk_id": "mitre-attack-enterprise/T1222.001#description:000:07f35ad4ba9b",
+    "covered": false,
+    "entailment": 0.1413,
+    "label": "S5"
+   },
+   "cm-317a8698c3b0": {
+    "chunk_id": "nist-sp800-53r5/AC-6#control:000:9002d22a4598",
+    "covered": true,
+    "entailment": 0.9896,
+    "label": "S1"
+   },
+   "cm-31e890474e89": {
+    "chunk_id": "mitre-attack-enterprise/T1590.005#description:000:c65593c3d2e5",
+    "covered": false,
+    "entailment": 0.0564,
+    "label": "S2"
+   },
+   "cm-31ed53e16b70": {
+    "chunk_id": "mitre-attack-enterprise/T1095#description:000:9720377a2858",
+    "covered": false,
+    "entailment": 0.1136,
+    "label": "S2"
+   },
+   "cm-336442aa6972": {
+    "chunk_id": "nist-sp800-53r5/AC-3#ac-3-4-discretionary-access-control:000:e7327b2207c2",
+    "covered": true,
+    "entailment": 0.967,
+    "label": "S2"
+   },
+   "cm-33b33d2d9689": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#example-attack-scenarios:000:1b79f25877bc",
+    "covered": false,
+    "entailment": 0.0028,
+    "label": "S1"
+   },
+   "cm-3425cd18f32b": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-17-presentation-attack-detection-for-biometric-authenti:000:61ade277ffaf",
+    "covered": true,
+    "entailment": 0.957,
+    "label": "S1"
+   },
+   "cm-363eb4bf930e": {
+    "chunk_id": "owasp-top10-2021/A09_2021-Security_Logging_and_Monitoring_Failures#how-to-prevent:000:9fa63b4df443",
+    "covered": true,
+    "entailment": 0.9753,
+    "label": "S1"
+   },
+   "cm-368261c344d0": {
+    "chunk_id": "nist-sp800-53r5/IA-2#ia-2-1-multi-factor-authentication-to-privileged-accounts:000:6fe86a749d16",
+    "covered": true,
+    "entailment": 0.9944,
+    "label": "S4"
+   },
+   "cm-36a23d7fba41": {
+    "chunk_id": "nist-sp800-53r5/IA-3#ia-3-3-dynamic-address-allocation:000:3f4625e83615",
+    "covered": false,
+    "entailment": 0.0062,
+    "label": "S2"
+   },
+   "cm-374a77d00da4": {
+    "chunk_id": "cwe-top25-2025/CWE-122#potential-mitigations:000:1709dd98b153",
+    "covered": false,
+    "entailment": 0.0689,
+    "label": "S5"
+   },
+   "cm-375786cc8d04": {
+    "chunk_id": "cwe-top25-2025/CWE-200#detection-methods:000:c55c2ac6bf52",
+    "covered": false,
+    "entailment": 0.0465,
+    "label": "S1"
+   },
+   "cm-37843f51be7c": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-14-protect-against-unauthorized-physical-connections:000:9c0b0e8b9d6e",
+    "covered": false,
+    "entailment": 0.1559,
+    "label": "S3"
+   },
+   "cm-37fa0451297a": {
+    "chunk_id": "mitre-attack-enterprise/T1111#description:000:3bc5093dd891",
+    "covered": false,
+    "entailment": 0.0582,
+    "label": "S2"
+   },
+   "cm-38911eb455c3": {
+    "chunk_id": "nist-sp800-53r5/AC-22#discussion:000:0158e8b09968",
+    "covered": false,
+    "entailment": 0.0016,
+    "label": "S4"
+   },
+   "cm-397536d6b525": {
+    "chunk_id": "nist-sp800-53r5/SC-37#control:000:6c0d135a494d",
+    "covered": false,
+    "entailment": 0.0484,
+    "label": "S4"
+   },
+   "cm-39d80ea71160": {
+    "chunk_id": "nist-sp800-53r5/SI-19#si-19-3-release:000:db0c63d1e0af",
+    "covered": false,
+    "entailment": 0.2934,
+    "label": "S4"
+   },
+   "cm-3a3644deb558": {
+    "chunk_id": "mitre-attack-enterprise/T1071#description:000:b8d3326b0e4d",
+    "covered": true,
+    "entailment": 0.8763,
+    "label": "S1"
+   },
+   "cm-3a48da565bee": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#rs-ma-incident-management:000:f356d34be86d",
+    "covered": false,
+    "entailment": 0.0164,
+    "label": "S2"
+   },
+   "cm-3a5e0a8b1365": {
+    "chunk_id": "nist-sp800-53r5/SC-16#sc-16-1-integrity-verification:000:9fae8d6b2050",
+    "covered": false,
+    "entailment": 0.422,
+    "label": "S3"
+   },
+   "cm-3b725f7bcdcb": {
+    "chunk_id": "nist-sp800-53r5/SC-45#sc-45-2-secondary-authoritative-time-source:000:1fcd9d234738",
+    "covered": false,
+    "entailment": 0.0033,
+    "label": "S5"
+   },
+   "cm-3c13b6c84021": {
+    "chunk_id": "nist-sp800-53r5/AC-18#ac-18-1-authentication-and-encryption:000:4be0f3b2f08a",
+    "covered": true,
+    "entailment": 0.9892,
+    "label": "S1"
+   },
+   "cm-3d0aaf8d8595": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-22-separate-subnets-for-connecting-to-different-securit:000:9af7e01b18e7",
+    "covered": false,
+    "entailment": 0.3494,
+    "label": "S5"
+   },
+   "cm-3da3fd9c744d": {
+    "chunk_id": "mitre-attack-enterprise/M1020#description:000:63e845777399",
+    "covered": true,
+    "entailment": 0.8522,
+    "label": "S1"
+   },
+   "cm-3e17abb5ca83": {
+    "chunk_id": "nist-sp800-53r5/SC-36#sc-36-2-synchronization:000:ee4dc970e801",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S1"
+   },
+   "cm-3e696aeaa15f": {
+    "chunk_id": "nist-sp800-53r5/IA-3#ia-3-1-cryptographic-bidirectional-authentication:000:8487c5288ce3",
+    "covered": false,
+    "entailment": 0.0052,
+    "label": "S5"
+   },
+   "cm-3ecae5eede6a": {
+    "chunk_id": "mitre-attack-enterprise/T1176.001#description:000:f5e85cd1f8e7",
+    "covered": false,
+    "entailment": 0.0523,
+    "label": "S2"
+   },
+   "cm-3ef48c294d77": {
+    "chunk_id": "nist-sp800-53r5/AC-18#ac-18-5-antennas-and-transmission-power-levels:000:c84243d45421",
+    "covered": true,
+    "entailment": 0.9154,
+    "label": "S5"
+   },
+   "cm-3f730ecbb858": {
+    "chunk_id": "mitre-attack-enterprise/T1102.002#description:000:47cbe73955a1",
+    "covered": false,
+    "entailment": 0.0115,
+    "label": "S3"
+   },
+   "cm-3fac6b051485": {
+    "chunk_id": "nist-sp800-53r5/SC-8#sc-8-1-cryptographic-protection:000:527c86d1fa74",
+    "covered": false,
+    "entailment": 0.2671,
+    "label": "S4"
+   },
+   "cm-3fb1eba25680": {
+    "chunk_id": "nist-sp800-53r5/SC-8#discussion:000:d56c83e5b232",
+    "covered": false,
+    "entailment": 0.0023,
+    "label": "S2"
+   },
+   "cm-407c58fc4d7b": {
+    "chunk_id": "nist-sp800-53r5/SI-14#discussion:000:311a419cc70c",
+    "covered": false,
+    "entailment": 0.0024,
+    "label": "S1"
+   },
+   "cm-40d8b56f39df": {
+    "chunk_id": "mitre-attack-enterprise/T1119#description:000:439b08588463",
+    "covered": false,
+    "entailment": 0.0019,
+    "label": "S3"
+   },
+   "cm-40e245d79a3b": {
+    "chunk_id": "nist-sp800-53r5/SI-23#discussion:000:d58ccfe2b4e4",
+    "covered": true,
+    "entailment": 0.799,
+    "label": "S3"
+   },
+   "cm-40ed820a61d4": {
+    "chunk_id": "mitre-attack-enterprise/T1587.003#description:000:98c3d0c20ec8",
+    "covered": false,
+    "entailment": 0.0244,
+    "label": "S3"
+   },
+   "cm-421f5d9ab872": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-1-improving-risk-management-communication:001:0629bdf2a33e",
+    "covered": false,
+    "entailment": 0.0094,
+    "label": "S2"
+   },
+   "cm-421f97beb8c2": {
+    "chunk_id": "mitre-attack-enterprise/T1480.001#description:000:716de6a67925",
+    "covered": false,
+    "entailment": 0.0251,
+    "label": "S4"
+   },
+   "cm-42413eee3ec0": {
+    "chunk_id": "owasp-top10-2021/A04_2021-Insecure_Design#example-attack-scenarios:000:bef0e601eb42",
+    "covered": false,
+    "entailment": 0.1741,
+    "label": "S4"
+   },
+   "cm-42f4bc346b8d": {
+    "chunk_id": "mitre-attack-enterprise/T1557.002#description:000:7212d632cae5",
+    "covered": true,
+    "entailment": 0.9909,
+    "label": "S1"
+   },
+   "cm-4364f745ed90": {
+    "chunk_id": "mitre-attack-enterprise/T1125#description:000:0b96dd09f670",
+    "covered": false,
+    "entailment": 0.0009,
+    "label": "S2"
+   },
+   "cm-437eb3028fb4": {
+    "chunk_id": "nist-sp800-53r5/SC-8#sc-8-1-cryptographic-protection:000:527c86d1fa74",
+    "covered": true,
+    "entailment": 0.9715,
+    "label": "S2"
+   },
+   "cm-439da020bb24": {
+    "chunk_id": "mitre-attack-enterprise/M1037#description:000:ad42500e649a",
+    "covered": false,
+    "entailment": 0.0065,
+    "label": "S2"
+   },
+   "cm-43abe7009a8b": {
+    "chunk_id": "mitre-attack-enterprise/T1071.004#description:000:24d83ed6e1c0",
+    "covered": false,
+    "entailment": 0.0286,
+    "label": "S4"
+   },
+   "cm-4566f6aaba42": {
+    "chunk_id": "mitre-attack-enterprise/T1490#description:000:6884bec7cbbd",
+    "covered": false,
+    "entailment": 0.0006,
+    "label": "S4"
+   },
+   "cm-459bec46d908": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#1-cybersecurity-framework-csf-overview:001:f70679dfb254",
+    "covered": false,
+    "entailment": 0.0107,
+    "label": "S2"
+   },
+   "cm-45ee54421426": {
+    "chunk_id": "nist-sp800-53r5/SC-3#sc-3-4-module-coupling-and-cohesiveness:000:f60c07fb226d",
+    "covered": false,
+    "entailment": 0.0323,
+    "label": "S2"
+   },
+   "cm-4691bcb846ff": {
+    "chunk_id": "mitre-attack-enterprise/M1037#description:000:ad42500e649a",
+    "covered": false,
+    "entailment": 0.2113,
+    "label": "S5"
+   },
+   "cm-480ad9581ef0": {
+    "chunk_id": "mitre-attack-enterprise/T1598.001#description:000:d846e379d54f",
+    "covered": true,
+    "entailment": 0.9885,
+    "label": "S5"
+   },
+   "cm-481b6130429f": {
+    "chunk_id": "nist-sp800-53r5/AC-14#control:000:9bdee2e79a5d",
+    "covered": false,
+    "entailment": 0.0095,
+    "label": "S2"
+   },
+   "cm-48714fd57d7d": {
+    "chunk_id": "mitre-attack-enterprise/T1608.005#description:000:f9bd3eb8be81",
+    "covered": false,
+    "entailment": 0.0093,
+    "label": "S1"
+   },
+   "cm-49121d682403": {
+    "chunk_id": "nist-sp800-53r5/AC-18#ac-18-1-authentication-and-encryption:000:4be0f3b2f08a",
+    "covered": true,
+    "entailment": 0.8611,
+    "label": "S2"
+   },
+   "cm-49b5694e4a40": {
+    "chunk_id": "mitre-attack-enterprise/M1056#description:000:d946ce8c3786",
+    "covered": false,
+    "entailment": 0.0033,
+    "label": "S4"
+   },
+   "cm-4bf9fac61140": {
+    "chunk_id": "mitre-attack-enterprise/T1684.001#description:000:447a1b4e04d1",
+    "covered": false,
+    "entailment": 0.0061,
+    "label": "S3"
+   },
+   "cm-4ca6aab2567a": {
+    "chunk_id": "mitre-attack-enterprise/T1480#description:000:999fad04ac62",
+    "covered": false,
+    "entailment": 0.0081,
+    "label": "S5"
+   },
+   "cm-4e483cd50af0": {
+    "chunk_id": "nvd-cves/CVE-2023-46747#description:000:1479cf27a4a0",
+    "covered": false,
+    "entailment": 0.0596,
+    "label": "S4"
+   },
+   "cm-4e4e92631f1a": {
+    "chunk_id": "mitre-attack-enterprise/T1204.003#description:000:03227a5cfdda",
+    "covered": false,
+    "entailment": 0.0003,
+    "label": "S5"
+   },
+   "cm-4ed3c54e1264": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:001:3b5d771176ca",
+    "covered": false,
+    "entailment": 0.0572,
+    "label": "S4"
+   },
+   "cm-4ef96140f82a": {
+    "chunk_id": "mitre-attack-enterprise/T1602.001#description:000:235a7b90d128",
+    "covered": false,
+    "entailment": 0.0105,
+    "label": "S2"
+   },
+   "cm-4f47f5d0511a": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-13-isolation-of-security-tools-mechanisms-and-support-c:000:120db985c2b5",
+    "covered": false,
+    "entailment": 0.0013,
+    "label": "S5"
+   },
+   "cm-505e00a061b9": {
+    "chunk_id": "mitre-attack-enterprise/T1210#description:000:07a6de247a94",
+    "covered": false,
+    "entailment": 0.0007,
+    "label": "S3"
+   },
+   "cm-507da9524497": {
+    "chunk_id": "owasp-top10-2021/A03_2021-Injection#example-attack-scenarios:000:7284b1ac96d8",
+    "covered": false,
+    "entailment": 0.0047,
+    "label": "S2"
+   },
+   "cm-51571288a956": {
+    "chunk_id": "cwe-top25-2025/CWE-79#common-consequences:000:b1b10df9712a",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S3"
+   },
+   "cm-5160341155cf": {
+    "chunk_id": "nist-sp800-53r5/IA-2#ia-2-1-multi-factor-authentication-to-privileged-accounts:000:6fe86a749d16",
+    "covered": false,
+    "entailment": 0.0046,
+    "label": "S1"
+   },
+   "cm-524e0da795a0": {
+    "chunk_id": "mitre-attack-enterprise/T1598.003#description:000:3d414e1d213e",
+    "covered": false,
+    "entailment": 0.0525,
+    "label": "S3"
+   },
+   "cm-52950ceadf25": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#list-of-mapped-cwes:000:8727d2642fb3",
+    "covered": true,
+    "entailment": 0.6438,
+    "label": "S2"
+   },
+   "cm-52c8de626b2c": {
+    "chunk_id": "owasp-llm-2025/LLM03_SupplyChain#prevention-and-mitigation-strategies:000:844641b18f98",
+    "covered": false,
+    "entailment": 0.0351,
+    "label": "S4"
+   },
+   "cm-52cf102bb06f": {
+    "chunk_id": "cwe-top25-2025/CWE-78#observed-examples:001:fcf065fc6480",
+    "covered": false,
+    "entailment": 0.0743,
+    "label": "S2"
+   },
+   "cm-52dfaa3f2bbd": {
+    "chunk_id": "nist-sp800-53r5/SC-38#control:000:4dc4dcdf6000",
+    "covered": false,
+    "entailment": 0.0842,
+    "label": "S4"
+   },
+   "cm-5307266f1be4": {
+    "chunk_id": "mitre-attack-enterprise/M1021#description:000:9cd6310a468a",
+    "covered": true,
+    "entailment": 0.98,
+    "label": "S1"
+   },
+   "cm-53245f454a4c": {
+    "chunk_id": "mitre-attack-enterprise/T1686.001#description:000:96f066b84aa9",
+    "covered": false,
+    "entailment": 0.0791,
+    "label": "S1"
+   },
+   "cm-533f1c205022": {
+    "chunk_id": "mitre-attack-enterprise/M1052#description:000:e02595abbc7f",
+    "covered": true,
+    "entailment": 0.9495,
+    "label": "S1"
+   },
+   "cm-536a51521594": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:003:ae6ef97b7e09",
+    "covered": false,
+    "entailment": 0.0029,
+    "label": "S4"
+   },
+   "cm-5371a8596278": {
+    "chunk_id": "nist-sp800-53r5/IA-13#control:000:b7e4bca8e9d9",
+    "covered": false,
+    "entailment": 0.0053,
+    "label": "S3"
+   },
+   "cm-53e0232111d7": {
+    "chunk_id": "mitre-attack-enterprise/M1026#description:000:f0cdbb6ad995",
+    "covered": true,
+    "entailment": 0.9315,
+    "label": "S5"
+   },
+   "cm-53e2ff724eb6": {
+    "chunk_id": "mitre-attack-enterprise/M1054#description:000:efc606d95251",
+    "covered": false,
+    "entailment": 0.0146,
+    "label": "S5"
+   },
+   "cm-53fd58580f02": {
+    "chunk_id": "nist-sp800-53r5/SI-19#si-19-4-removal-masking-encryption-hashing-or-replacement-of:000:03c63192cc99",
+    "covered": false,
+    "entailment": 0.0005,
+    "label": "S5"
+   },
+   "cm-546c4bf22fb5": {
+    "chunk_id": "mitre-attack-enterprise/T1686.002#description:000:9b31bdb3cacd",
+    "covered": false,
+    "entailment": 0.0352,
+    "label": "S4"
+   },
+   "cm-55af236fb918": {
+    "chunk_id": "nist-sp800-53r5/IA-2#ia-2-1-multi-factor-authentication-to-privileged-accounts:000:6fe86a749d16",
+    "covered": true,
+    "entailment": 0.9954,
+    "label": "S1"
+   },
+   "cm-56c86d4a0f33": {
+    "chunk_id": "mitre-attack-enterprise/M1028#description:000:b351ad6bc65d",
+    "covered": false,
+    "entailment": 0.0034,
+    "label": "S5"
+   },
+   "cm-573da23fb5ec": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#list-of-mapped-cwes:000:8727d2642fb3",
+    "covered": false,
+    "entailment": 0.0073,
+    "label": "S3"
+   },
+   "cm-581c8df6ce75": {
+    "chunk_id": "cwe-top25-2025/CWE-22#common-consequences:000:c8d58eee3474",
+    "covered": false,
+    "entailment": 0.0331,
+    "label": "S5"
+   },
+   "cm-5a0c319c7786": {
+    "chunk_id": "cwe-top25-2025/CWE-918#common-consequences:000:31286de23219",
+    "covered": false,
+    "entailment": 0.0358,
+    "label": "S1"
+   },
+   "cm-5a0c99e9aa89": {
+    "chunk_id": "mitre-attack-enterprise/T1056.002#description:000:eeb07e05603c",
+    "covered": false,
+    "entailment": 0.0035,
+    "label": "S5"
+   },
+   "cm-5a25d545aa59": {
+    "chunk_id": "nist-sp800-53r5/SI-7#control:000:04308d5d68dd",
+    "covered": true,
+    "entailment": 0.9199,
+    "label": "S5"
+   },
+   "cm-5bfa3b5609fa": {
+    "chunk_id": "nist-sp800-53r5/AU-13#control:000:443269112d71",
+    "covered": true,
+    "entailment": 0.9567,
+    "label": "S3"
+   },
+   "cm-5d029aefff0f": {
+    "chunk_id": "cwe-top25-2025/CWE-122#common-consequences:000:998dea801357",
+    "covered": false,
+    "entailment": 0.0115,
+    "label": "S3"
+   },
+   "cm-5d34a4b02083": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-23-host-based-devices:000:808d590799d3",
+    "covered": false,
+    "entailment": 0.2314,
+    "label": "S3"
+   },
+   "cm-5dd0f3c42ee5": {
+    "chunk_id": "cwe-top25-2025/CWE-89#potential-mitigations:000:d25f8753d52b",
+    "covered": false,
+    "entailment": 0.0038,
+    "label": "S5"
+   },
+   "cm-5e504c17d168": {
+    "chunk_id": "mitre-attack-enterprise/T1686.002#description:000:9b31bdb3cacd",
+    "covered": false,
+    "entailment": 0.0167,
+    "label": "S3"
+   },
+   "cm-5e7a0efbaee5": {
+    "chunk_id": "mitre-attack-enterprise/T1219#description:000:d001dc7bb929",
+    "covered": false,
+    "entailment": 0.0511,
+    "label": "S4"
+   },
+   "cm-5ebef8ac0574": {
+    "chunk_id": "nist-sp800-53r5/SC-3#sc-3-2-access-and-flow-control-functions:000:2284ed5d1c11",
+    "covered": false,
+    "entailment": 0.0002,
+    "label": "S4"
+   },
+   "cm-5ec8b010bd49": {
+    "chunk_id": "nist-sp800-53r5/IA-4#control:000:bbdc41a1e5e3",
+    "covered": false,
+    "entailment": 0.0571,
+    "label": "S5"
+   },
+   "cm-5ed71db97b7d": {
+    "chunk_id": "nist-sp800-53r5/AU-13#control:000:443269112d71",
+    "covered": false,
+    "entailment": 0.0052,
+    "label": "S1"
+   },
+   "cm-5fe44f465bb1": {
+    "chunk_id": "nist-sp800-53r5/AC-4#ac-4-9-human-reviews:000:56552717f705",
+    "covered": false,
+    "entailment": 0.0023,
+    "label": "S5"
+   },
+   "cm-6056f64c0384": {
+    "chunk_id": "mitre-attack-enterprise/T1578#description:000:745463535206",
+    "covered": false,
+    "entailment": 0.0032,
+    "label": "S4"
+   },
+   "cm-60ccca4cff45": {
+    "chunk_id": "nist-sp800-53r5/AC-18#discussion:000:2c1b8475e9be",
+    "covered": false,
+    "entailment": 0.0659,
+    "label": "S3"
+   },
+   "cm-6176980eff6d": {
+    "chunk_id": "cwe-top25-2025/CWE-122#potential-mitigations:000:1709dd98b153",
+    "covered": false,
+    "entailment": 0.0122,
+    "label": "S3"
+   },
+   "cm-621a032a6033": {
+    "chunk_id": "owasp-top10-2021/A07_2021-Identification_and_Authentication_Failures#description:000:6f28ec2cb997",
+    "covered": false,
+    "entailment": 0.0135,
+    "label": "S5"
+   },
+   "cm-6245c8321eb7": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:001:3b5d771176ca",
+    "covered": false,
+    "entailment": 0.0219,
+    "label": "S5"
+   },
+   "cm-627a37619597": {
+    "chunk_id": "mitre-attack-enterprise/T1602#description:000:cb82f13bef20",
+    "covered": true,
+    "entailment": 0.9735,
+    "label": "S2"
+   },
+   "cm-6296d447def6": {
+    "chunk_id": "mitre-attack-enterprise/M1018#description:000:91b1b8574bf5",
+    "covered": false,
+    "entailment": 0.4493,
+    "label": "S2"
+   },
+   "cm-63477b4a4565": {
+    "chunk_id": "nist-sp800-53r5/SC-12#discussion:000:9786c87f72b1",
+    "covered": false,
+    "entailment": 0.4102,
+    "label": "S4"
+   },
+   "cm-634b34db49e8": {
+    "chunk_id": "mitre-attack-enterprise/T1555#description:000:4cc8c4555692",
+    "covered": false,
+    "entailment": 0.0022,
+    "label": "S1"
+   },
+   "cm-636e94e6e7bf": {
+    "chunk_id": "nist-sp800-53r5/SI-19#si-19-4-removal-masking-encryption-hashing-or-replacement-of:000:03c63192cc99",
+    "covered": false,
+    "entailment": 0.0018,
+    "label": "S5"
+   },
+   "cm-6396affa484a": {
+    "chunk_id": "mitre-attack-enterprise/T1071#description:000:b8d3326b0e4d",
+    "covered": false,
+    "entailment": 0.0193,
+    "label": "S5"
+   },
+   "cm-63a673f3ff26": {
+    "chunk_id": "mitre-attack-enterprise/T1071.002#description:000:8d3c59cb11f1",
+    "covered": false,
+    "entailment": 0.0005,
+    "label": "S5"
+   },
+   "cm-64543dd364bc": {
+    "chunk_id": "nist-sp800-53r5/SC-23#sc-23-5-allowed-certificate-authorities:000:9a3f5600203a",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S3"
+   },
+   "cm-671746c34222": {
+    "chunk_id": "mitre-attack-enterprise/M1048#description:000:16c836ecf5f2",
+    "covered": false,
+    "entailment": 0.0013,
+    "label": "S2"
+   },
+   "cm-687a645edade": {
+    "chunk_id": "cwe-top25-2025/CWE-352#common-consequences:000:fffc56cbf5a0",
+    "covered": false,
+    "entailment": 0.0045,
+    "label": "S4"
+   },
+   "cm-6992ddcaece5": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-1-improving-risk-management-communication:001:0629bdf2a33e",
+    "covered": false,
+    "entailment": 0.0158,
+    "label": "S5"
+   },
+   "cm-6a8f069a8fe3": {
+    "chunk_id": "mitre-attack-enterprise/T1027.010#description:000:1156c48eb117",
+    "covered": false,
+    "entailment": 0.0157,
+    "label": "S5"
+   },
+   "cm-6a9ce00eeb2a": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-21-isolation-of-system-components:000:12d871f840e1",
+    "covered": false,
+    "entailment": 0.0256,
+    "label": "S4"
+   },
+   "cm-6b0f0f583d3e": {
+    "chunk_id": "cwe-top25-2025/CWE-918#common-consequences:000:31286de23219",
+    "covered": false,
+    "entailment": 0.0148,
+    "label": "S3"
+   },
+   "cm-6ba84490c7f2": {
+    "chunk_id": "owasp-top10-2021/A07_2021-Identification_and_Authentication_Failures#description:000:6f28ec2cb997",
+    "covered": false,
+    "entailment": 0.0444,
+    "label": "S3"
+   },
+   "cm-6d106b1d72b7": {
+    "chunk_id": "nist-sp800-53r5/SC-36#discussion:000:faeb9a913e87",
+    "covered": false,
+    "entailment": 0.0023,
+    "label": "S2"
+   },
+   "cm-6d3635618dfe": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#detect-de:000:233f4915f62d",
+    "covered": false,
+    "entailment": 0.0017,
+    "label": "S5"
+   },
+   "cm-6d6d668ec74e": {
+    "chunk_id": "nist-sp800-53r5/SC-12#sc-12-2-symmetric-keys:000:3f79248df010",
+    "covered": true,
+    "entailment": 0.9719,
+    "label": "S4"
+   },
+   "cm-6e6bfedaa5eb": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-2-public-key-based-authentication:000:0ce197e9e5dd",
+    "covered": true,
+    "entailment": 0.96,
+    "label": "S2"
+   },
+   "cm-6ea204e95f7a": {
+    "chunk_id": "mitre-attack-enterprise/T1048.001#description:000:da55a804873a",
+    "covered": false,
+    "entailment": 0.0343,
+    "label": "S4"
+   },
+   "cm-70751b2fe6c9": {
+    "chunk_id": "mitre-attack-enterprise/T1598.004#description:000:44f9563f0a79",
+    "covered": true,
+    "entailment": 0.9968,
+    "label": "S1"
+   },
+   "cm-70b8ed96446b": {
+    "chunk_id": "nist-sp800-53r5/AC-25#discussion:000:fad704732f74",
+    "covered": false,
+    "entailment": 0.0015,
+    "label": "S1"
+   },
+   "cm-70e24fbe17aa": {
+    "chunk_id": "owasp-top10-2021/A09_2021-Security_Logging_and_Monitoring_Failures#description:000:19556b750c04",
+    "covered": false,
+    "entailment": 0.0001,
+    "label": "S2"
+   },
+   "cm-70ec2f2c5cae": {
+    "chunk_id": "cwe-top25-2025/CWE-352#description:000:447c572dd59a",
+    "covered": false,
+    "entailment": 0.0019,
+    "label": "S3"
+   },
+   "cm-70f887c2ad43": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#gv-po-policy:000:abc28dec35c4",
+    "covered": false,
+    "entailment": 0.0108,
+    "label": "S1"
+   },
+   "cm-72151983a1d0": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-2-automated-tools-and-mechanisms-for-real-time-analysis:000:26fb2b5c69b5",
+    "covered": false,
+    "entailment": 0.1583,
+    "label": "S2"
+   },
+   "cm-731de77b8833": {
+    "chunk_id": "mitre-attack-enterprise/T1573.002#description:000:d04b68e695ac",
+    "covered": true,
+    "entailment": 0.9311,
+    "label": "S1"
+   },
+   "cm-73535649dd73": {
+    "chunk_id": "community-notes/note13-cloud-iam#start-narrow:000:0606c83f96ad",
+    "covered": true,
+    "entailment": 0.9845,
+    "label": "S2"
+   },
+   "cm-74379624672d": {
+    "chunk_id": "mitre-attack-enterprise/T1498.001#description:000:5eccf7484ff4",
+    "covered": false,
+    "entailment": 0.0028,
+    "label": "S1"
+   },
+   "cm-757fcd06ce02": {
+    "chunk_id": "restricted-records/r06-pentest-findings#remediation-plan:000:f69fd8f1d3e2",
+    "covered": false,
+    "entailment": 0.1547,
+    "label": "S5"
+   },
+   "cm-75943582f828": {
+    "chunk_id": "mitre-attack-enterprise/T1057#description:000:57e918eed76a",
+    "covered": true,
+    "entailment": 0.9655,
+    "label": "S4"
+   },
+   "cm-75ed41ec6a11": {
+    "chunk_id": "nist-sp800-53r5/AC-1#discussion:000:93fd9c4b920e",
+    "covered": true,
+    "entailment": 0.6854,
+    "label": "S1"
+   },
+   "cm-769265d0dd03": {
+    "chunk_id": "nist-sp800-53r5/SC-17#discussion:000:bc41f0359aeb",
+    "covered": false,
+    "entailment": 0.0247,
+    "label": "S5"
+   },
+   "cm-786602c61cbc": {
+    "chunk_id": "mitre-attack-enterprise/T1588.001#description:000:62a8939969c6",
+    "covered": true,
+    "entailment": 0.7589,
+    "label": "S3"
+   },
+   "cm-7902d8dc3d6c": {
+    "chunk_id": "mitre-attack-enterprise/T1056.003#description:000:a5577815f870",
+    "covered": true,
+    "entailment": 0.9963,
+    "label": "S3"
+   },
+   "cm-79ce0ad84a0d": {
+    "chunk_id": "mitre-attack-enterprise/T1110#description:000:bc6bb00e327f",
+    "covered": true,
+    "entailment": 0.9761,
+    "label": "S3"
+   },
+   "cm-7a3808fa74c5": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-14-wireless-intrusion-detection:000:f80db5323637",
+    "covered": true,
+    "entailment": 0.9005,
+    "label": "S2"
+   },
+   "cm-7a56b726acb1": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-15-wireless-to-wireline-communications:000:2b3a5f3fbfc4",
+    "covered": true,
+    "entailment": 0.7951,
+    "label": "S3"
+   },
+   "cm-7ae46bb14a59": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-21-isolation-of-system-components:000:12d871f840e1",
+    "covered": true,
+    "entailment": 0.746,
+    "label": "S4"
+   },
+   "cm-7bf021892fd5": {
+    "chunk_id": "mitre-attack-enterprise/M1016#description:001:c480db5ad6af",
+    "covered": false,
+    "entailment": 0.0112,
+    "label": "S3"
+   },
+   "cm-7c517406a390": {
+    "chunk_id": "mitre-attack-enterprise/T1222.001#description:000:07f35ad4ba9b",
+    "covered": false,
+    "entailment": 0.0347,
+    "label": "S1"
+   },
+   "cm-7cbb520ad256": {
+    "chunk_id": "nist-sp800-53r5/SC-2#discussion:000:75b33bd09c8f",
+    "covered": false,
+    "entailment": 0.0033,
+    "label": "S5"
+   },
+   "cm-7d76e90d790b": {
+    "chunk_id": "mitre-attack-enterprise/T1499.004#description:000:7ed93fd69334",
+    "covered": false,
+    "entailment": 0.0016,
+    "label": "S1"
+   },
+   "cm-7e871c93fb15": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#appendix-b-csf-tiers:002:934459c4f20b",
+    "covered": false,
+    "entailment": 0.0418,
+    "label": "S4"
+   },
+   "cm-7f70082d612b": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-24-personally-identifiable-information:000:57ed79051d80",
+    "covered": false,
+    "entailment": 0.0176,
+    "label": "S1"
+   },
+   "cm-80a1612834d2": {
+    "chunk_id": "restricted-records/r06-pentest-findings#remediation-plan:000:f69fd8f1d3e2",
+    "covered": false,
+    "entailment": 0.0003,
+    "label": "S3"
+   },
+   "cm-80ac1aa399bf": {
+    "chunk_id": "mitre-attack-enterprise/T1219#description:000:d001dc7bb929",
+    "covered": false,
+    "entailment": 0.009,
+    "label": "S3"
+   },
+   "cm-80b0ddb27fb1": {
+    "chunk_id": "nist-sp800-53r5/SI-18#si-18-4-individual-requests:000:5b54db6ff829",
+    "covered": false,
+    "entailment": 0.0141,
+    "label": "S3"
+   },
+   "cm-80e0ce3e29fe": {
+    "chunk_id": "mitre-attack-enterprise/T1048.002#description:000:4c3e87d17586",
+    "covered": false,
+    "entailment": 0.0219,
+    "label": "S5"
+   },
+   "cm-81403cac51f1": {
+    "chunk_id": "cwe-top25-2025/CWE-79#description:000:d80bffe833c7",
+    "covered": false,
+    "entailment": 0.0186,
+    "label": "S3"
+   },
+   "cm-817ada99f96e": {
+    "chunk_id": "mitre-attack-enterprise/M1051#description:000:ce29c5a57e7e",
+    "covered": true,
+    "entailment": 0.9912,
+    "label": "S1"
+   },
+   "cm-818ae5e1a975": {
+    "chunk_id": "mitre-attack-enterprise/T1592#description:000:6068f61327b1",
+    "covered": false,
+    "entailment": 0.039,
+    "label": "S1"
+   },
+   "cm-81f13792cdc1": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#example-attack-scenarios:000:1b79f25877bc",
+    "covered": false,
+    "entailment": 0.0202,
+    "label": "S4"
+   },
+   "cm-82cff6684342": {
+    "chunk_id": "mitre-attack-enterprise/T1557.001#description:000:1b775fca5b34",
+    "covered": false,
+    "entailment": 0.0055,
+    "label": "S1"
+   },
+   "cm-82e7b436c9ee": {
+    "chunk_id": "nist-sp800-53r5/SC-8#sc-8-1-cryptographic-protection:000:527c86d1fa74",
+    "covered": true,
+    "entailment": 0.9876,
+    "label": "S2"
+   },
+   "cm-840ffbae07b0": {
+    "chunk_id": "cwe-top25-2025/CWE-306#detection-methods:000:ade3dd4c822b",
+    "covered": false,
+    "entailment": 0.0014,
+    "label": "S5"
+   },
+   "cm-8429e0aedbde": {
+    "chunk_id": "cwe-top25-2025/CWE-200#detection-methods:000:c55c2ac6bf52",
+    "covered": false,
+    "entailment": 0.2799,
+    "label": "S5"
+   },
+   "cm-84b7bd60605c": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-12-biometric-authentication-performance:000:0f4eaacf3834",
+    "covered": true,
+    "entailment": 0.994,
+    "label": "S1"
+   },
+   "cm-84df05c9d315": {
+    "chunk_id": "owasp-top10-2021/A04_2021-Insecure_Design#example-attack-scenarios:000:bef0e601eb42",
+    "covered": true,
+    "entailment": 0.5173,
+    "label": "S4"
+   },
+   "cm-85e52a7a7bd5": {
+    "chunk_id": "mitre-attack-enterprise/T1587.004#description:000:6e1885a9c631",
+    "covered": false,
+    "entailment": 0.0047,
+    "label": "S4"
+   },
+   "cm-86b33bb37840": {
+    "chunk_id": "cwe-top25-2025/CWE-120#potential-mitigations:002:d9c9270f2056",
+    "covered": false,
+    "entailment": 0.0577,
+    "label": "S3"
+   },
+   "cm-872243eaccb7": {
+    "chunk_id": "nist-sp800-53r5/AU-1#discussion:000:2a53bdccbde3",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S2"
+   },
+   "cm-87767c758229": {
+    "chunk_id": "mitre-attack-enterprise/T1110.001#description:000:846af63aa000",
+    "covered": true,
+    "entailment": 0.9215,
+    "label": "S3"
+   },
+   "cm-885730d9358e": {
+    "chunk_id": "mitre-attack-enterprise/T1480#description:000:999fad04ac62",
+    "covered": false,
+    "entailment": 0.096,
+    "label": "S1"
+   },
+   "cm-887f991f4326": {
+    "chunk_id": "nvd-cves/CVE-2023-46747#description:000:1479cf27a4a0",
+    "covered": false,
+    "entailment": 0.0096,
+    "label": "S5"
+   },
+   "cm-88f4e04f96f3": {
+    "chunk_id": "owasp-top10-2021/A09_2021-Security_Logging_and_Monitoring_Failures#example-attack-scenarios:000:4d4b12dac048",
+    "covered": false,
+    "entailment": 0.2216,
+    "label": "S5"
+   },
+   "cm-89485b348039": {
+    "chunk_id": "mitre-attack-enterprise/T1518.002#description:000:cf172fcd2bd9",
+    "covered": false,
+    "entailment": 0.0073,
+    "label": "S3"
+   },
+   "cm-8956515e5d05": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#pr-at-awareness-and-training:000:541b8fc5c77c",
+    "covered": false,
+    "entailment": 0.002,
+    "label": "S1"
+   },
+   "cm-8a4b54f84ac9": {
+    "chunk_id": "nist-sp800-53r5/SI-3#si-3-10-malicious-code-analysis:000:841a9bf53dd3",
+    "covered": true,
+    "entailment": 0.524,
+    "label": "S1"
+   },
+   "cm-8a80f0b5f9a4": {
+    "chunk_id": "owasp-llm-2025/LLM08_VectorAndEmbeddingWeaknesses#example-attack-scenarios:000:96580cda8f9a",
+    "covered": false,
+    "entailment": 0.4387,
+    "label": "S2"
+   },
+   "cm-8ac7c1c547dc": {
+    "chunk_id": "nist-sp800-53r5/IA-10#discussion:000:8ecd6cd702d9",
+    "covered": false,
+    "entailment": 0.0027,
+    "label": "S4"
+   },
+   "cm-8ba60b682a1f": {
+    "chunk_id": "cwe-top25-2025/CWE-120#detection-methods:000:24eb9b2af253",
+    "covered": true,
+    "entailment": 0.8878,
+    "label": "S3"
+   },
+   "cm-8d09f5fca5e8": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#description:000:dfd994106030",
+    "covered": false,
+    "entailment": 0.0014,
+    "label": "S3"
+   },
+   "cm-8d98620b4068": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-2-automated-tools-and-mechanisms-for-real-time-analysis:000:26fb2b5c69b5",
+    "covered": false,
+    "entailment": 0.0993,
+    "label": "S1"
+   },
+   "cm-8f09c109187b": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-5-system-generated-alerts:000:8a9ce7fb98f5",
+    "covered": false,
+    "entailment": 0.0109,
+    "label": "S3"
+   },
+   "cm-8f61a1f76c68": {
+    "chunk_id": "mitre-attack-enterprise/T1673#description:000:8457de6387c2",
+    "covered": false,
+    "entailment": 0.0267,
+    "label": "S2"
+   },
+   "cm-8f815b9d7bd1": {
+    "chunk_id": "mitre-attack-enterprise/T1189#description:000:a378f12c629b",
+    "covered": false,
+    "entailment": 0.0235,
+    "label": "S5"
+   },
+   "cm-9023ea083e65": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#overview:000:76269c4b5973",
+    "covered": false,
+    "entailment": 0.0552,
+    "label": "S1"
+   },
+   "cm-90897ab34cc5": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-15-wireless-to-wireline-communications:000:2b3a5f3fbfc4",
+    "covered": false,
+    "entailment": 0.0087,
+    "label": "S4"
+   },
+   "cm-90f7bc9797de": {
+    "chunk_id": "nist-sp800-53r5/IA-12#ia-12-3-identity-evidence-validation-and-verification:000:f132d0dc1820",
+    "covered": false,
+    "entailment": 0.0019,
+    "label": "S5"
+   },
+   "cm-91114eb8e31a": {
+    "chunk_id": "mitre-attack-enterprise/T1684#description:000:772626ea520d",
+    "covered": false,
+    "entailment": 0.0027,
+    "label": "S1"
+   },
+   "cm-91477680fcbb": {
+    "chunk_id": "owasp-top10-2021/A04_2021-Insecure_Design#how-to-prevent:000:ba5b42971f4d",
+    "covered": false,
+    "entailment": 0.0936,
+    "label": "S2"
+   },
+   "cm-930d89b12f0c": {
+    "chunk_id": "nist-sp800-53r5/IA-3#ia-3-1-cryptographic-bidirectional-authentication:000:8487c5288ce3",
+    "covered": true,
+    "entailment": 0.9756,
+    "label": "S4"
+   },
+   "cm-93ff6f61893a": {
+    "chunk_id": "community-notes/note08-backups#know-your-priorities:000:443ded3dce41",
+    "covered": false,
+    "entailment": 0.0019,
+    "label": "S1"
+   },
+   "cm-949eba097a15": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-25-optimize-network-traffic-analysis:000:d734f81ca048",
+    "covered": false,
+    "entailment": 0.0028,
+    "label": "S1"
+   },
+   "cm-94a342af1a81": {
+    "chunk_id": "community-notes/note17-awareness#avoid-shaming:000:9d8afde534d3",
+    "covered": false,
+    "entailment": 0.0228,
+    "label": "S5"
+   },
+   "cm-9532290efd90": {
+    "chunk_id": "mitre-attack-enterprise/T1587.003#description:000:98c3d0c20ec8",
+    "covered": false,
+    "entailment": 0.0967,
+    "label": "S3"
+   },
+   "cm-957b8d90708a": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-7-split-tunneling-for-remote-devices:000:0648869ef2c7",
+    "covered": false,
+    "entailment": 0.003,
+    "label": "S3"
+   },
+   "cm-959854930ddc": {
+    "chunk_id": "owasp-llm-2025/LLM08_VectorAndEmbeddingWeaknesses#description:000:e14b78e42ebb",
+    "covered": true,
+    "entailment": 0.9636,
+    "label": "S1"
+   },
+   "cm-960ceb333b1d": {
+    "chunk_id": "nist-sp800-53r5/IA-2#ia-2-6-access-to-accounts-separate-device:000:0c5226928d5f",
+    "covered": false,
+    "entailment": 0.0317,
+    "label": "S3"
+   },
+   "cm-960cf5a075ed": {
+    "chunk_id": "cwe-top25-2025/CWE-120#detection-methods:000:24eb9b2af253",
+    "covered": false,
+    "entailment": 0.0283,
+    "label": "S1"
+   },
+   "cm-963446461234": {
+    "chunk_id": "mitre-attack-enterprise/T1671#description:000:b0692fc38f46",
+    "covered": true,
+    "entailment": 0.9655,
+    "label": "S4"
+   },
+   "cm-96e1e1226e1a": {
+    "chunk_id": "mitre-attack-enterprise/T1499.004#description:000:7ed93fd69334",
+    "covered": false,
+    "entailment": 0.0046,
+    "label": "S4"
+   },
+   "cm-98ad376cab72": {
+    "chunk_id": "nist-sp800-53r5/SI-14#si-14-2-non-persistent-information:000:4200872e3405",
+    "covered": false,
+    "entailment": 0.0018,
+    "label": "S2"
+   },
+   "cm-9918a5bc60f6": {
+    "chunk_id": "mitre-attack-enterprise/T1090#description:000:0aa6426a0ee2",
+    "covered": false,
+    "entailment": 0.0026,
+    "label": "S4"
+   },
+   "cm-9a93f83f3721": {
+    "chunk_id": "mitre-attack-enterprise/T1499#description:001:1642f9aaeee3",
+    "covered": true,
+    "entailment": 0.6952,
+    "label": "S1"
+   },
+   "cm-9a9d7b5e9132": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-8-multiple-system-accounts:000:815cac727609",
+    "covered": false,
+    "entailment": 0.0061,
+    "label": "S5"
+   },
+   "cm-9afd6a716b35": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#list-of-mapped-cwes:000:8727d2642fb3",
+    "covered": false,
+    "entailment": 0.015,
+    "label": "S4"
+   },
+   "cm-9b14708af688": {
+    "chunk_id": "cwe-top25-2025/CWE-502#common-consequences:000:524e9a078ac7",
+    "covered": false,
+    "entailment": 0.0119,
+    "label": "S4"
+   },
+   "cm-9b2b3943e30e": {
+    "chunk_id": "mitre-attack-enterprise/T1496#description:000:ffeda83d9c59",
+    "covered": false,
+    "entailment": 0.0054,
+    "label": "S5"
+   },
+   "cm-9b55a3ad88b5": {
+    "chunk_id": "nist-sp800-53r5/SC-12#sc-12-2-symmetric-keys:000:3f79248df010",
+    "covered": false,
+    "entailment": 0.3436,
+    "label": "S1"
+   },
+   "cm-9b93748ec2c9": {
+    "chunk_id": "mitre-attack-enterprise/M1055#description:000:0dcf5904deb8",
+    "covered": true,
+    "entailment": 0.8636,
+    "label": "S5"
+   },
+   "cm-9ba44684ca92": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#how-to-prevent:000:dd384e5d2c7d",
+    "covered": false,
+    "entailment": 0.0045,
+    "label": "S3"
+   },
+   "cm-9c9ccc789cf1": {
+    "chunk_id": "mitre-attack-enterprise/T1071.005#description:000:60711fcd46bc",
+    "covered": false,
+    "entailment": 0.0,
+    "label": "S5"
+   },
+   "cm-9cd6924ddc15": {
+    "chunk_id": "nist-sp800-53r5/SI-1#discussion:000:f48a41c1340f",
+    "covered": false,
+    "entailment": 0.0041,
+    "label": "S2"
+   },
+   "cm-9cf0f59f7c6a": {
+    "chunk_id": "nist-sp800-53r5/SI-19#si-19-4-removal-masking-encryption-hashing-or-replacement-of:000:03c63192cc99",
+    "covered": false,
+    "entailment": 0.0051,
+    "label": "S5"
+   },
+   "cm-9d8fcd4970da": {
+    "chunk_id": "nist-sp800-53r5/SC-17#discussion:000:bc41f0359aeb",
+    "covered": false,
+    "entailment": 0.0024,
+    "label": "S2"
+   },
+   "cm-9da5043588be": {
+    "chunk_id": "mitre-attack-enterprise/T1041#description:000:e792b5bd2191",
+    "covered": false,
+    "entailment": 0.1482,
+    "label": "S5"
+   },
+   "cm-9db8690f0f98": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#preface:000:39318d320e1a",
+    "covered": false,
+    "entailment": 0.2705,
+    "label": "S2"
+   },
+   "cm-9dfa2a8db6d2": {
+    "chunk_id": "nist-sp800-53r5/SC-12#sc-12-3-asymmetric-keys:000:654f2416d71f",
+    "covered": true,
+    "entailment": 0.7595,
+    "label": "S4"
+   },
+   "cm-9e0de1477f79": {
+    "chunk_id": "mitre-attack-enterprise/T1600#description:000:52288714ba5d",
+    "covered": false,
+    "entailment": 0.0912,
+    "label": "S2"
+   },
+   "cm-9ed6e438895d": {
+    "chunk_id": "owasp-top10-2021/A08_2021-Software_and_Data_Integrity_Failures#how-to-prevent:000:ec586ed22fb1",
+    "covered": false,
+    "entailment": 0.0304,
+    "label": "S3"
+   },
+   "cm-9ed80df64895": {
+    "chunk_id": "nist-sp800-53r5/AC-19#discussion:000:b9c4563c6ec8",
+    "covered": false,
+    "entailment": 0.0016,
+    "label": "S1"
+   },
+   "cm-9f95f680fd0d": {
+    "chunk_id": "mitre-attack-enterprise/T1497.001#description:000:5005819c42fe",
+    "covered": false,
+    "entailment": 0.0002,
+    "label": "S5"
+   },
+   "cm-a04e77477a70": {
+    "chunk_id": "cwe-top25-2025/CWE-94#potential-mitigations:000:d07bd0ccb374",
+    "covered": false,
+    "entailment": 0.0081,
+    "label": "S4"
+   },
+   "cm-a07b8533fedb": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#rc-rp-incident-recovery-plan-execution:000:8eb6684f2491",
+    "covered": true,
+    "entailment": 0.6669,
+    "label": "S2"
+   },
+   "cm-a0f63de5f5ca": {
+    "chunk_id": "owasp-top10-2021/A03_2021-Injection#how-to-prevent:000:e940663d0d97",
+    "covered": false,
+    "entailment": 0.0078,
+    "label": "S4"
+   },
+   "cm-a16065b962ba": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-12-biometric-authentication-performance:000:0f4eaacf3834",
+    "covered": false,
+    "entailment": 0.0022,
+    "label": "S1"
+   },
+   "cm-a1a867fe159c": {
+    "chunk_id": "mitre-attack-enterprise/T1599.001#description:000:b9a4cb0ef444",
+    "covered": false,
+    "entailment": 0.0056,
+    "label": "S4"
+   },
+   "cm-a64757ba6079": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#description:000:dfd994106030",
+    "covered": false,
+    "entailment": 0.0046,
+    "label": "S2"
+   },
+   "cm-a67af828b520": {
+    "chunk_id": "mitre-attack-enterprise/T1557.004#description:000:8ed9c725c83f",
+    "covered": false,
+    "entailment": 0.0092,
+    "label": "S1"
+   },
+   "cm-a6ab692f4b5e": {
+    "chunk_id": "nist-sp800-53r5/SC-28#sc-28-1-cryptographic-protection:000:02e53487c8ce",
+    "covered": false,
+    "entailment": 0.0034,
+    "label": "S2"
+   },
+   "cm-a6cca5a7244e": {
+    "chunk_id": "mitre-attack-enterprise/M1051#description:000:ce29c5a57e7e",
+    "covered": true,
+    "entailment": 0.9804,
+    "label": "S2"
+   },
+   "cm-a777bb7d9400": {
+    "chunk_id": "nist-sp800-53r5/AC-19#discussion:000:b9c4563c6ec8",
+    "covered": false,
+    "entailment": 0.0051,
+    "label": "S2"
+   },
+   "cm-a7bf6e9d05a6": {
+    "chunk_id": "nist-sp800-53r5/IA-2#ia-2-1-multi-factor-authentication-to-privileged-accounts:000:6fe86a749d16",
+    "covered": true,
+    "entailment": 0.9932,
+    "label": "S3"
+   },
+   "cm-a7f583a21f93": {
+    "chunk_id": "mitre-attack-enterprise/T1564.007#description:000:6de0114171a4",
+    "covered": true,
+    "entailment": 0.9938,
+    "label": "S4"
+   },
+   "cm-a80cb851b776": {
+    "chunk_id": "owasp-top10-2021/A08_2021-Software_and_Data_Integrity_Failures#how-to-prevent:000:ec586ed22fb1",
+    "covered": true,
+    "entailment": 0.9579,
+    "label": "S1"
+   },
+   "cm-a8284f7f75c2": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#pr-ds-data-security:000:7003babf0aae",
+    "covered": true,
+    "entailment": 0.9949,
+    "label": "S3"
+   },
+   "cm-ab250bbba55e": {
+    "chunk_id": "mitre-attack-enterprise/T1557.003#description:000:141e126961ac",
+    "covered": false,
+    "entailment": 0.0057,
+    "label": "S1"
+   },
+   "cm-ab6f8225f5ae": {
+    "chunk_id": "cwe-top25-2025/CWE-770#observed-examples:000:f90e2405c6da",
+    "covered": false,
+    "entailment": 0.1901,
+    "label": "S5"
+   },
+   "cm-ac3204a664ef": {
+    "chunk_id": "mitre-attack-enterprise/M1035#description:000:55abb13a1c47",
+    "covered": true,
+    "entailment": 0.9095,
+    "label": "S3"
+   },
+   "cm-ac4fac00bc87": {
+    "chunk_id": "nist-sp800-53r5/AC-2#ac-2-13-disable-accounts-for-high-risk-individuals:000:ac067365ab73",
+    "covered": false,
+    "entailment": 0.0068,
+    "label": "S5"
+   },
+   "cm-acc2c745dfe4": {
+    "chunk_id": "nist-sp800-53r5/AC-7#discussion:000:19a6ea0a13b2",
+    "covered": true,
+    "entailment": 0.9854,
+    "label": "S4"
+   },
+   "cm-ad4ab471ec99": {
+    "chunk_id": "mitre-attack-enterprise/T1546.015#description:000:69984015ef60",
+    "covered": false,
+    "entailment": 0.0398,
+    "label": "S5"
+   },
+   "cm-adffe4a3da19": {
+    "chunk_id": "nist-sp800-53r5/AC-3#ac-3-4-discretionary-access-control:000:e7327b2207c2",
+    "covered": true,
+    "entailment": 0.9955,
+    "label": "S4"
+   },
+   "cm-ae9872a3da6e": {
+    "chunk_id": "nist-sp800-53r5/SC-1#discussion:000:fe052696392d",
+    "covered": false,
+    "entailment": 0.0003,
+    "label": "S3"
+   },
+   "cm-af074c2a5d7d": {
+    "chunk_id": "nist-sp800-53r5/AC-12#ac-12-2-termination-message:000:0d84957ad228",
+    "covered": false,
+    "entailment": 0.003,
+    "label": "S4"
+   },
+   "cm-b0057fcbd860": {
+    "chunk_id": "mitre-attack-enterprise/T1606#description:000:607b53a6b19c",
+    "covered": false,
+    "entailment": 0.0209,
+    "label": "S2"
+   },
+   "cm-b0bc3e4e380a": {
+    "chunk_id": "owasp-top10-2021/A08_2021-Software_and_Data_Integrity_Failures#overview:000:9bff81e43d64",
+    "covered": true,
+    "entailment": 0.8684,
+    "label": "S1"
+   },
+   "cm-b15459bcce7a": {
+    "chunk_id": "nist-sp800-53r5/SC-7#discussion:000:f76a5ef6f396",
+    "covered": false,
+    "entailment": 0.0261,
+    "label": "S2"
+   },
+   "cm-b4465f3b3377": {
+    "chunk_id": "mitre-attack-enterprise/T1571#description:000:db2e8170097a",
+    "covered": false,
+    "entailment": 0.0045,
+    "label": "S3"
+   },
+   "cm-b4920882e66c": {
+    "chunk_id": "cwe-top25-2025/CWE-125#observed-examples:000:09d8ed127167",
+    "covered": false,
+    "entailment": 0.0098,
+    "label": "S5"
+   },
+   "cm-b61b9edc8e04": {
+    "chunk_id": "cwe-top25-2025/CWE-200#observed-examples:001:f0cb95626b56",
+    "covered": false,
+    "entailment": 0.0231,
+    "label": "S2"
+   },
+   "cm-b6a99cad3f77": {
+    "chunk_id": "mitre-attack-enterprise/T1588.001#description:000:62a8939969c6",
+    "covered": true,
+    "entailment": 0.783,
+    "label": "S1"
+   },
+   "cm-b6dcbe0946ec": {
+    "chunk_id": "mitre-attack-enterprise/T1018#description:000:082f980469a5",
+    "covered": false,
+    "entailment": 0.24,
+    "label": "S2"
+   },
+   "cm-b7d90c744ecb": {
+    "chunk_id": "cwe-top25-2025/CWE-78#observed-examples:001:fcf065fc6480",
+    "covered": false,
+    "entailment": 0.0342,
+    "label": "S2"
+   },
+   "cm-b80e52c1c622": {
+    "chunk_id": "nist-sp800-53r5/SI-7#si-7-6-cryptographic-protection:000:446c524a92b9",
+    "covered": false,
+    "entailment": 0.008,
+    "label": "S2"
+   },
+   "cm-b82bad6ae899": {
+    "chunk_id": "mitre-attack-enterprise/T1564.012#description:000:346c2c705577",
+    "covered": false,
+    "entailment": 0.0017,
+    "label": "S1"
+   },
+   "cm-b82dd3aed2b3": {
+    "chunk_id": "mitre-attack-enterprise/T1082#description:000:d336bdd5d769",
+    "covered": false,
+    "entailment": 0.0004,
+    "label": "S5"
+   },
+   "cm-b866bc2a8ded": {
+    "chunk_id": "nist-sp800-53r5/SC-12#control:000:f83513edf967",
+    "covered": false,
+    "entailment": 0.2809,
+    "label": "S5"
+   },
+   "cm-b8bc39972eab": {
+    "chunk_id": "mitre-attack-enterprise/M1035#description:000:55abb13a1c47",
+    "covered": true,
+    "entailment": 0.9804,
+    "label": "S3"
+   },
+   "cm-b8ddb9a5df5f": {
+    "chunk_id": "owasp-top10-2021/A04_2021-Insecure_Design#how-to-prevent:000:ba5b42971f4d",
+    "covered": false,
+    "entailment": 0.006,
+    "label": "S3"
+   },
+   "cm-b8efe28520f3": {
+    "chunk_id": "nist-sp800-53r5/AC-4#ac-4-13-decomposition-into-policy-relevant-subcomponents:000:44182237c114",
+    "covered": false,
+    "entailment": 0.0059,
+    "label": "S1"
+   },
+   "cm-b94678777f18": {
+    "chunk_id": "mitre-attack-enterprise/T1565.002#description:000:b4df8af6437c",
+    "covered": false,
+    "entailment": 0.0429,
+    "label": "S1"
+   },
+   "cm-b957321dc6eb": {
+    "chunk_id": "nist-sp800-53r5/SC-26#discussion:000:e2a8cbbe6c97",
+    "covered": false,
+    "entailment": 0.0065,
+    "label": "S1"
+   },
+   "cm-b9bbc67828d0": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#1-cybersecurity-framework-csf-overview:001:f70679dfb254",
+    "covered": true,
+    "entailment": 0.9973,
+    "label": "S2"
+   },
+   "cm-b9bc26b095d1": {
+    "chunk_id": "mitre-attack-enterprise/T1595.001#description:000:f4ba1e456578",
+    "covered": false,
+    "entailment": 0.0503,
+    "label": "S5"
+   },
+   "cm-b9d070306f3d": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#description:000:dfd994106030",
+    "covered": false,
+    "entailment": 0.0196,
+    "label": "S1"
+   },
+   "cm-b9eba7f2b71e": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#appendix-b-csf-tiers:000:1454cd457cd8",
+    "covered": true,
+    "entailment": 0.9279,
+    "label": "S3"
+   },
+   "cm-ba16978684d8": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-17-integrated-situational-awareness:000:7adaeab619ed",
+    "covered": false,
+    "entailment": 0.0467,
+    "label": "S3"
+   },
+   "cm-ba24e0a2d7fb": {
+    "chunk_id": "mitre-attack-enterprise/T1110#description:000:bc6bb00e327f",
+    "covered": true,
+    "entailment": 0.9825,
+    "label": "S4"
+   },
+   "cm-ba335f5d2f1b": {
+    "chunk_id": "mitre-attack-enterprise/T1498#description:000:c3c1b6d68b7f",
+    "covered": false,
+    "entailment": 0.0091,
+    "label": "S2"
+   },
+   "cm-bbf3448b346c": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#de-cm-continuous-monitoring:000:b79251bb9e51",
+    "covered": false,
+    "entailment": 0.0096,
+    "label": "S1"
+   },
+   "cm-bc899ba3abd5": {
+    "chunk_id": "mitre-attack-enterprise/T1572#description:000:e200b4a01fd4",
+    "covered": false,
+    "entailment": 0.3656,
+    "label": "S5"
+   },
+   "cm-bdc2d8438206": {
+    "chunk_id": "mitre-attack-enterprise/T1036#description:000:499a498d03b1",
+    "covered": false,
+    "entailment": 0.0079,
+    "label": "S2"
+   },
+   "cm-be2de0af6bac": {
+    "chunk_id": "nist-sp800-53r5/AC-3#ac-3-3-mandatory-access-control:001:5909b3a22343",
+    "covered": false,
+    "entailment": 0.0757,
+    "label": "S2"
+   },
+   "cm-be33854833c0": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#example-attack-scenarios:000:1b79f25877bc",
+    "covered": false,
+    "entailment": 0.0064,
+    "label": "S4"
+   },
+   "cm-be660210004f": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#appendix-b-csf-tiers:000:1454cd457cd8",
+    "covered": true,
+    "entailment": 0.9079,
+    "label": "S5"
+   },
+   "cm-bfb1d0d2b4ef": {
+    "chunk_id": "mitre-attack-enterprise/M1057#description:000:7a76bd0f5110",
+    "covered": true,
+    "entailment": 0.9713,
+    "label": "S5"
+   },
+   "cm-c00709d56bd6": {
+    "chunk_id": "mitre-attack-enterprise/T1071#description:000:b8d3326b0e4d",
+    "covered": false,
+    "entailment": 0.0124,
+    "label": "S1"
+   },
+   "cm-c05d0aab49ee": {
+    "chunk_id": "mitre-attack-enterprise/M1047#description:000:7306edf50295",
+    "covered": true,
+    "entailment": 0.9865,
+    "label": "S2"
+   },
+   "cm-c12797da129b": {
+    "chunk_id": "mitre-attack-enterprise/T1095#description:000:9720377a2858",
+    "covered": false,
+    "entailment": 0.017,
+    "label": "S5"
+   },
+   "cm-c18a6ac8f8d6": {
+    "chunk_id": "mitre-attack-enterprise/M1036#description:000:8a25bb345ae5",
+    "covered": true,
+    "entailment": 0.971,
+    "label": "S5"
+   },
+   "cm-c1eaff3311b7": {
+    "chunk_id": "community-notes/note08-backups#know-your-priorities:000:443ded3dce41",
+    "covered": false,
+    "entailment": 0.0028,
+    "label": "S3"
+   },
+   "cm-c212ea407e1b": {
+    "chunk_id": "cwe-top25-2025/CWE-89#potential-mitigations:000:d25f8753d52b",
+    "covered": false,
+    "entailment": 0.2235,
+    "label": "S4"
+   },
+   "cm-c247e21c9692": {
+    "chunk_id": "mitre-attack-enterprise/T1598#description:000:47d7bfee11a1",
+    "covered": false,
+    "entailment": 0.1301,
+    "label": "S4"
+   },
+   "cm-c24b899f25b4": {
+    "chunk_id": "mitre-attack-enterprise/M1056#description:000:d946ce8c3786",
+    "covered": false,
+    "entailment": 0.026,
+    "label": "S4"
+   },
+   "cm-c28680c3118b": {
+    "chunk_id": "mitre-attack-enterprise/T1071.002#description:000:8d3c59cb11f1",
+    "covered": true,
+    "entailment": 0.9392,
+    "label": "S2"
+   },
+   "cm-c318d04f795e": {
+    "chunk_id": "owasp-llm-2025/LLM07_SystemPromptLeakage#common-examples-of-risk:000:829b3de4e854",
+    "covered": false,
+    "entailment": 0.0071,
+    "label": "S1"
+   },
+   "cm-c32f66cce036": {
+    "chunk_id": "mitre-attack-enterprise/T1485#description:000:5e9359a35c7b",
+    "covered": false,
+    "entailment": 0.0098,
+    "label": "S3"
+   },
+   "cm-c3379299619b": {
+    "chunk_id": "nist-sp800-53r5/SC-17#discussion:000:bc41f0359aeb",
+    "covered": true,
+    "entailment": 0.9801,
+    "label": "S1"
+   },
+   "cm-c396fef74cd2": {
+    "chunk_id": "cwe-top25-2025/CWE-863#common-consequences:000:362faeb13166",
+    "covered": false,
+    "entailment": 0.0038,
+    "label": "S3"
+   },
+   "cm-c39d13409af1": {
+    "chunk_id": "nvd-cves/CVE-2023-46747#description:000:1479cf27a4a0",
+    "covered": false,
+    "entailment": 0.2124,
+    "label": "S3"
+   },
+   "cm-c57773da6b94": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#how-to-prevent:000:dd384e5d2c7d",
+    "covered": false,
+    "entailment": 0.0057,
+    "label": "S2"
+   },
+   "cm-c5a48b9ade5c": {
+    "chunk_id": "nist-sp800-53r5/AC-6#control:000:9002d22a4598",
+    "covered": true,
+    "entailment": 0.9843,
+    "label": "S1"
+   },
+   "cm-c5f6f42793e9": {
+    "chunk_id": "nist-sp800-53r5/SC-12#sc-12-2-symmetric-keys:000:3f79248df010",
+    "covered": false,
+    "entailment": 0.4935,
+    "label": "S3"
+   },
+   "cm-c69841526e21": {
+    "chunk_id": "mitre-attack-enterprise/M1030#description:000:8ee8aaa2956d",
+    "covered": false,
+    "entailment": 0.0035,
+    "label": "S3"
+   },
+   "cm-c735c75a7d0f": {
+    "chunk_id": "nist-sp800-53r5/AU-13#control:000:443269112d71",
+    "covered": false,
+    "entailment": 0.0024,
+    "label": "S1"
+   },
+   "cm-c7f5b69cc79c": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-4-external-telecommunications-services:000:680902c7d221",
+    "covered": false,
+    "entailment": 0.0112,
+    "label": "S4"
+   },
+   "cm-c81d65dc9b12": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#rs-ma-incident-management:000:f356d34be86d",
+    "covered": false,
+    "entailment": 0.022,
+    "label": "S1"
+   },
+   "cm-c92e7868f343": {
+    "chunk_id": "cwe-top25-2025/CWE-284#common-consequences:000:0b8927392f63",
+    "covered": false,
+    "entailment": 0.0014,
+    "label": "S2"
+   },
+   "cm-c94349d51be5": {
+    "chunk_id": "mitre-attack-enterprise/T1687#description:000:38c8c3b3a47b",
+    "covered": false,
+    "entailment": 0.1664,
+    "label": "S4"
+   },
+   "cm-c96cf5dd7f38": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:001:3b5d771176ca",
+    "covered": true,
+    "entailment": 0.9894,
+    "label": "S3"
+   },
+   "cm-c9a133ec8f72": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#gv-ov-oversight:000:4d35945d7e48",
+    "covered": false,
+    "entailment": 0.006,
+    "label": "S4"
+   },
+   "cm-c9d6a1ada689": {
+    "chunk_id": "mitre-attack-enterprise/T1684#description:000:772626ea520d",
+    "covered": false,
+    "entailment": 0.0121,
+    "label": "S1"
+   },
+   "cm-ca56c337d12d": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-improving-cybersecurity-risk-communication-and-integration:000:63b406800699",
+    "covered": false,
+    "entailment": 0.007,
+    "label": "S3"
+   },
+   "cm-ca7140860d48": {
+    "chunk_id": "mitre-attack-enterprise/M1038#description:000:b756036effdb",
+    "covered": true,
+    "entailment": 0.8297,
+    "label": "S3"
+   },
+   "cm-cb802a17f35b": {
+    "chunk_id": "mitre-attack-enterprise/T1608.006#description:000:f934718a1882",
+    "covered": false,
+    "entailment": 0.0174,
+    "label": "S1"
+   },
+   "cm-cba9d09b1cc2": {
+    "chunk_id": "cwe-top25-2025/CWE-200#detection-methods:000:c55c2ac6bf52",
+    "covered": false,
+    "entailment": 0.0116,
+    "label": "S5"
+   },
+   "cm-cce666f715a9": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#description:000:dfd994106030",
+    "covered": false,
+    "entailment": 0.0006,
+    "label": "S2"
+   },
+   "cm-cdf9450d9fd7": {
+    "chunk_id": "mitre-attack-enterprise/T1598.001#description:000:d846e379d54f",
+    "covered": false,
+    "entailment": 0.1043,
+    "label": "S2"
+   },
+   "cm-cec02746c8f4": {
+    "chunk_id": "mitre-attack-enterprise/T1485.001#description:000:5ea522375fc8",
+    "covered": false,
+    "entailment": 0.0004,
+    "label": "S4"
+   },
+   "cm-cf6f570049cc": {
+    "chunk_id": "mitre-attack-enterprise/T1003.001#description:001:e543f091f694",
+    "covered": false,
+    "entailment": 0.0351,
+    "label": "S3"
+   },
+   "cm-cf921a9e072d": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-2-improving-integration-with-other-risk-management-program:002:d6bbd4fd2512",
+    "covered": true,
+    "entailment": 0.9852,
+    "label": "S5"
+   },
+   "cm-cfba241dd127": {
+    "chunk_id": "cwe-top25-2025/CWE-200#detection-methods:000:c55c2ac6bf52",
+    "covered": false,
+    "entailment": 0.0132,
+    "label": "S4"
+   },
+   "cm-cfc220941921": {
+    "chunk_id": "cwe-top25-2025/CWE-476#observed-examples:000:2e0b8fe69a24",
+    "covered": false,
+    "entailment": 0.1153,
+    "label": "S2"
+   },
+   "cm-cfe49c3fdac5": {
+    "chunk_id": "mitre-attack-enterprise/M1020#description:000:63e845777399",
+    "covered": false,
+    "entailment": 0.1022,
+    "label": "S5"
+   },
+   "cm-cffbee57d8fc": {
+    "chunk_id": "mitre-attack-enterprise/T1574.005#description:000:05640540b4e6",
+    "covered": false,
+    "entailment": 0.0376,
+    "label": "S5"
+   },
+   "cm-d040f2fc9322": {
+    "chunk_id": "mitre-attack-enterprise/T1499.002#description:000:94d7d16e1130",
+    "covered": true,
+    "entailment": 0.981,
+    "label": "S2"
+   },
+   "cm-d12d837cc772": {
+    "chunk_id": "mitre-attack-enterprise/T1596.001#description:000:701ad5975fd6",
+    "covered": true,
+    "entailment": 0.963,
+    "label": "S3"
+   },
+   "cm-d1b0d82decb5": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-1-improving-risk-management-communication:001:0629bdf2a33e",
+    "covered": false,
+    "entailment": 0.0188,
+    "label": "S4"
+   },
+   "cm-d1c5d35b4477": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#rc-co-incident-recovery-communication:000:f94f2f29a5cb",
+    "covered": false,
+    "entailment": 0.2331,
+    "label": "S1"
+   },
+   "cm-d384f8e43aa5": {
+    "chunk_id": "mitre-attack-enterprise/T1071.002#description:000:8d3c59cb11f1",
+    "covered": false,
+    "entailment": 0.0067,
+    "label": "S4"
+   },
+   "cm-d3a6a45ff2b0": {
+    "chunk_id": "mitre-attack-enterprise/T1667#description:000:1b91ca43c746",
+    "covered": false,
+    "entailment": 0.0355,
+    "label": "S3"
+   },
+   "cm-d401ceb8eba0": {
+    "chunk_id": "mitre-attack-enterprise/M1037#description:000:ad42500e649a",
+    "covered": true,
+    "entailment": 0.957,
+    "label": "S3"
+   },
+   "cm-d4936966e795": {
+    "chunk_id": "mitre-attack-enterprise/T1572#description:000:e200b4a01fd4",
+    "covered": false,
+    "entailment": 0.0015,
+    "label": "S1"
+   },
+   "cm-d4fc8f845812": {
+    "chunk_id": "mitre-attack-enterprise/T1542#description:000:03b2f94de1bb",
+    "covered": false,
+    "entailment": 0.0022,
+    "label": "S4"
+   },
+   "cm-d56d7dc25bef": {
+    "chunk_id": "mitre-attack-enterprise/T1498#description:000:c3c1b6d68b7f",
+    "covered": false,
+    "entailment": 0.195,
+    "label": "S1"
+   },
+   "cm-d5ea151e8468": {
+    "chunk_id": "nist-sp800-53r5/SC-28#sc-28-2-offline-storage:000:88c8ca4d1c63",
+    "covered": false,
+    "entailment": 0.0022,
+    "label": "S5"
+   },
+   "cm-d62370e7cdaf": {
+    "chunk_id": "nist-sp800-53r5/SC-38#discussion:000:865f7b812a12",
+    "covered": false,
+    "entailment": 0.001,
+    "label": "S4"
+   },
+   "cm-d66d32f01baa": {
+    "chunk_id": "mitre-attack-enterprise/T1027.011#description:000:72c53c4e454a",
+    "covered": false,
+    "entailment": 0.3089,
+    "label": "S3"
+   },
+   "cm-d6741432b0d5": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-21-isolation-of-system-components:000:12d871f840e1",
+    "covered": true,
+    "entailment": 0.9897,
+    "label": "S4"
+   },
+   "cm-d7407965bdad": {
+    "chunk_id": "nist-sp800-53r5/SC-26#control:000:e1c3a4861b04",
+    "covered": false,
+    "entailment": 0.0056,
+    "label": "S4"
+   },
+   "cm-d77875e47b13": {
+    "chunk_id": "nist-sp800-53r5/AC-4#ac-4-29-filter-orchestration-engines:000:4081427c612d",
+    "covered": false,
+    "entailment": 0.1266,
+    "label": "S3"
+   },
+   "cm-d839c4a20ee0": {
+    "chunk_id": "mitre-attack-enterprise/T1557.003#description:000:141e126961ac",
+    "covered": true,
+    "entailment": 0.982,
+    "label": "S3"
+   },
+   "cm-d871f1f57a2c": {
+    "chunk_id": "mitre-attack-enterprise/T1671#description:000:b0692fc38f46",
+    "covered": false,
+    "entailment": 0.0163,
+    "label": "S4"
+   },
+   "cm-d8ded74f7cfa": {
+    "chunk_id": "mitre-attack-enterprise/T1498#description:000:c3c1b6d68b7f",
+    "covered": false,
+    "entailment": 0.0063,
+    "label": "S5"
+   },
+   "cm-d8ed1d0f7702": {
+    "chunk_id": "cwe-top25-2025/CWE-121#observed-examples:000:f3d40c4edab0",
+    "covered": false,
+    "entailment": 0.0205,
+    "label": "S2"
+   },
+   "cm-d98baf892f37": {
+    "chunk_id": "cwe-top25-2025/CWE-352#common-consequences:000:fffc56cbf5a0",
+    "covered": false,
+    "entailment": 0.0067,
+    "label": "S2"
+   },
+   "cm-d998aeeb284e": {
+    "chunk_id": "mitre-attack-enterprise/T1011#description:000:c6d7c58c9f3b",
+    "covered": false,
+    "entailment": 0.0212,
+    "label": "S5"
+   },
+   "cm-da89efd87f1a": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-12-biometric-authentication-performance:000:0f4eaacf3834",
+    "covered": true,
+    "entailment": 0.9904,
+    "label": "S1"
+   },
+   "cm-dac6ce5042ae": {
+    "chunk_id": "cwe-top25-2025/CWE-200#potential-mitigations:000:5fff17a58137",
+    "covered": false,
+    "entailment": 0.0306,
+    "label": "S4"
+   },
+   "cm-dbbaa3a66879": {
+    "chunk_id": "mitre-attack-enterprise/T1588.005#description:000:785de1995324",
+    "covered": false,
+    "entailment": 0.0318,
+    "label": "S1"
+   },
+   "cm-dc3bd6a39ea0": {
+    "chunk_id": "mitre-attack-enterprise/T1210#description:000:07a6de247a94",
+    "covered": true,
+    "entailment": 0.5468,
+    "label": "S5"
+   },
+   "cm-dc4332af0583": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-17-presentation-attack-detection-for-biometric-authenti:000:61ade277ffaf",
+    "covered": true,
+    "entailment": 0.9826,
+    "label": "S4"
+   },
+   "cm-dc5b8d7e33c9": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-2-improving-integration-with-other-risk-management-program:002:d6bbd4fd2512",
+    "covered": true,
+    "entailment": 0.9265,
+    "label": "S4"
+   },
+   "cm-dc5bf046c895": {
+    "chunk_id": "restricted-records/r02-incident-postmortem#classification:000:3ef9dd1548c2",
+    "covered": false,
+    "entailment": 0.0996,
+    "label": "S3"
+   },
+   "cm-dc62af9cb1d4": {
+    "chunk_id": "nist-sp800-53r5/AC-4#ac-4-20-approved-solutions:000:b8a4d7cf8992",
+    "covered": false,
+    "entailment": 0.0038,
+    "label": "S4"
+   },
+   "cm-dd6fc41a404b": {
+    "chunk_id": "nist-sp800-53r5/SI-20#control:000:4c1c91b9a968",
+    "covered": true,
+    "entailment": 0.9875,
+    "label": "S4"
+   },
+   "cm-de0bcc0bb747": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#how-to-prevent:000:dd384e5d2c7d",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S4"
+   },
+   "cm-de16b30dedda": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-25-unclassified-national-security-system-connections:000:cd1034ddd019",
+    "covered": false,
+    "entailment": 0.0199,
+    "label": "S4"
+   },
+   "cm-de5b26b034c3": {
+    "chunk_id": "mitre-attack-enterprise/T1027.015#description:000:c43ec5da0745",
+    "covered": false,
+    "entailment": 0.0026,
+    "label": "S4"
+   },
+   "cm-df39e51a679f": {
+    "chunk_id": "nvd-cves/CVE-2023-46747#description:000:1479cf27a4a0",
+    "covered": false,
+    "entailment": 0.2182,
+    "label": "S4"
+   },
+   "cm-dfeb9810931b": {
+    "chunk_id": "mitre-attack-enterprise/T1114.002#description:000:e3890f7f062c",
+    "covered": false,
+    "entailment": 0.002,
+    "label": "S3"
+   },
+   "cm-e08f3c4e8f4a": {
+    "chunk_id": "nist-sp800-53r5/SC-3#sc-3-4-module-coupling-and-cohesiveness:000:f60c07fb226d",
+    "covered": false,
+    "entailment": 0.1016,
+    "label": "S1"
+   },
+   "cm-e17aa1cba761": {
+    "chunk_id": "nist-sp800-53r5/AC-6#ac-6-8-privilege-levels-for-code-execution:000:0cc7f7b1dfd0",
+    "covered": false,
+    "entailment": 0.0214,
+    "label": "S5"
+   },
+   "cm-e19f7e702462": {
+    "chunk_id": "community-notes/note03-mfa-rollout#watch-for-push-fatigue:000:bd8b7c44c4ac",
+    "covered": true,
+    "entailment": 0.5105,
+    "label": "S1"
+   },
+   "cm-e325954f2359": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-improving-cybersecurity-risk-communication-and-integration:000:63b406800699",
+    "covered": false,
+    "entailment": 0.0417,
+    "label": "S3"
+   },
+   "cm-e353f5e8fc49": {
+    "chunk_id": "mitre-attack-enterprise/T1583.001#description:000:be2117c00db1",
+    "covered": false,
+    "entailment": 0.4471,
+    "label": "S1"
+   },
+   "cm-e353fccb856f": {
+    "chunk_id": "nist-sp800-53r5/AU-3#control:000:7b575e2650ca",
+    "covered": false,
+    "entailment": 0.0489,
+    "label": "S5"
+   },
+   "cm-e38c479d756b": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#preface:000:39318d320e1a",
+    "covered": false,
+    "entailment": 0.0243,
+    "label": "S4"
+   },
+   "cm-e41961cb74e0": {
+    "chunk_id": "mitre-attack-enterprise/M1026#description:000:f0cdbb6ad995",
+    "covered": false,
+    "entailment": 0.0505,
+    "label": "S4"
+   },
+   "cm-e43593df7ae2": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:001:3b5d771176ca",
+    "covered": true,
+    "entailment": 0.9498,
+    "label": "S1"
+   },
+   "cm-e441fdf6f637": {
+    "chunk_id": "mitre-attack-enterprise/T1573.002#description:000:d04b68e695ac",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S3"
+   },
+   "cm-e4fefd040681": {
+    "chunk_id": "mitre-attack-enterprise/T1219#description:000:d001dc7bb929",
+    "covered": false,
+    "entailment": 0.0045,
+    "label": "S5"
+   },
+   "cm-e581bd412673": {
+    "chunk_id": "owasp-llm-2025/LLM02_SensitiveInformationDisclosure#common-examples-of-vulnerability:000:7c231ab38e17",
+    "covered": false,
+    "entailment": 0.0005,
+    "label": "S4"
+   },
+   "cm-e5b5a6849c7b": {
+    "chunk_id": "owasp-llm-2025/LLM09_Misinformation#common-examples-of-risk:000:f15367083fae",
+    "covered": false,
+    "entailment": 0.0622,
+    "label": "S5"
+   },
+   "cm-e5d5cb5c16c3": {
+    "chunk_id": "mitre-attack-enterprise/T1683.001#description:000:bbbefb1cca00",
+    "covered": false,
+    "entailment": 0.3548,
+    "label": "S4"
+   },
+   "cm-e6442a5cc96b": {
+    "chunk_id": "cwe-top25-2025/CWE-120#potential-mitigations:000:7d8c0830d2f4",
+    "covered": false,
+    "entailment": 0.0474,
+    "label": "S3"
+   },
+   "cm-e685a70efea6": {
+    "chunk_id": "owasp-top10-2021/A07_2021-Identification_and_Authentication_Failures#description:000:6f28ec2cb997",
+    "covered": false,
+    "entailment": 0.0074,
+    "label": "S4"
+   },
+   "cm-e7ae5905c40e": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#appendix-b-csf-tiers:000:1454cd457cd8",
+    "covered": false,
+    "entailment": 0.4781,
+    "label": "S2"
+   },
+   "cm-e80aea913efc": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#appendix-b-csf-tiers:001:273b822c94cc",
+    "covered": false,
+    "entailment": 0.026,
+    "label": "S5"
+   },
+   "cm-e80db92f0d24": {
+    "chunk_id": "nist-sp800-53r5/SC-17#control:000:c675c81c76e6",
+    "covered": true,
+    "entailment": 0.9493,
+    "label": "S3"
+   },
+   "cm-e89fb328f088": {
+    "chunk_id": "mitre-attack-enterprise/T1608.005#description:000:f9bd3eb8be81",
+    "covered": false,
+    "entailment": 0.0069,
+    "label": "S2"
+   },
+   "cm-e92c4be05c20": {
+    "chunk_id": "mitre-attack-enterprise/T1654#description:000:5f937c372765",
+    "covered": true,
+    "entailment": 0.9461,
+    "label": "S1"
+   },
+   "cm-e9541c8f98a9": {
+    "chunk_id": "mitre-attack-enterprise/T1547.004#description:000:9b19d8f36777",
+    "covered": true,
+    "entailment": 0.5557,
+    "label": "S4"
+   },
+   "cm-e966ae0f7215": {
+    "chunk_id": "cwe-top25-2025/CWE-78#description:000:5e9b9296daf3",
+    "covered": true,
+    "entailment": 0.9854,
+    "label": "S4"
+   },
+   "cm-e96a21f0047f": {
+    "chunk_id": "mitre-attack-enterprise/T1669#description:000:fba1c21c4e32",
+    "covered": false,
+    "entailment": 0.0037,
+    "label": "S3"
+   },
+   "cm-e97c0386b7c8": {
+    "chunk_id": "nist-sp800-53r5/SC-30#sc-30-2-randomness:000:382ea7e709f8",
+    "covered": false,
+    "entailment": 0.005,
+    "label": "S3"
+   },
+   "cm-e9b226a90bfd": {
+    "chunk_id": "mitre-attack-enterprise/T1597.002#description:000:9c232d24af21",
+    "covered": false,
+    "entailment": 0.0034,
+    "label": "S3"
+   },
+   "cm-eaa065122c1a": {
+    "chunk_id": "nist-sp800-53r5/AC-19#discussion:000:b9c4563c6ec8",
+    "covered": true,
+    "entailment": 0.9644,
+    "label": "S1"
+   },
+   "cm-ebb8e8c83402": {
+    "chunk_id": "nist-sp800-53r5/SI-4#control:000:cf18bb8d41eb",
+    "covered": false,
+    "entailment": 0.1465,
+    "label": "S3"
+   },
+   "cm-ebca13057c22": {
+    "chunk_id": "mitre-attack-enterprise/T1048.001#description:000:da55a804873a",
+    "covered": false,
+    "entailment": 0.0374,
+    "label": "S3"
+   },
+   "cm-ec6ab3b826c5": {
+    "chunk_id": "mitre-attack-enterprise/T1110.001#description:000:846af63aa000",
+    "covered": false,
+    "entailment": 0.0005,
+    "label": "S4"
+   },
+   "cm-ec977ee60cbe": {
+    "chunk_id": "nist-sp800-53r5/AC-18#ac-18-1-authentication-and-encryption:000:4be0f3b2f08a",
+    "covered": true,
+    "entailment": 0.9958,
+    "label": "S1"
+   },
+   "cm-ecb93b51ef09": {
+    "chunk_id": "cwe-top25-2025/CWE-22#potential-mitigations:002:c959e688fd10",
+    "covered": false,
+    "entailment": 0.0012,
+    "label": "S5"
+   },
+   "cm-ed030e1a0ec9": {
+    "chunk_id": "nist-sp800-53r5/SI-3#discussion:000:91f2d0f4b103",
+    "covered": false,
+    "entailment": 0.004,
+    "label": "S5"
+   },
+   "cm-ed465d3bd4f0": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-17-integrated-situational-awareness:000:7adaeab619ed",
+    "covered": false,
+    "entailment": 0.0673,
+    "label": "S3"
+   },
+   "cm-ed5397f6ab98": {
+    "chunk_id": "mitre-attack-enterprise/T1558.002#description:000:6ee24de73a69",
+    "covered": false,
+    "entailment": 0.0005,
+    "label": "S2"
+   },
+   "cm-ed66c3a64f82": {
+    "chunk_id": "cwe-top25-2025/CWE-89#description:000:7d462fa16d2f",
+    "covered": false,
+    "entailment": 0.0051,
+    "label": "S3"
+   },
+   "cm-edb2c10a8964": {
+    "chunk_id": "owasp-top10-2021/A07_2021-Identification_and_Authentication_Failures#example-attack-scenarios:000:9117c6308b84",
+    "covered": true,
+    "entailment": 0.9912,
+    "label": "S2"
+   },
+   "cm-eeca90904d5c": {
+    "chunk_id": "mitre-attack-enterprise/T1071.002#description:000:8d3c59cb11f1",
+    "covered": false,
+    "entailment": 0.0101,
+    "label": "S4"
+   },
+   "cm-eed543611fb8": {
+    "chunk_id": "cwe-top25-2025/CWE-79#description:000:d80bffe833c7",
+    "covered": false,
+    "entailment": 0.009,
+    "label": "S4"
+   },
+   "cm-eee722d96ffa": {
+    "chunk_id": "mitre-attack-enterprise/T1001.002#description:000:93800a67183c",
+    "covered": false,
+    "entailment": 0.0158,
+    "label": "S3"
+   },
+   "cm-ef0f34ceeab5": {
+    "chunk_id": "mitre-attack-enterprise/T1587.003#description:000:98c3d0c20ec8",
+    "covered": false,
+    "entailment": 0.0126,
+    "label": "S4"
+   },
+   "cm-f18a62cb38da": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-14-protect-against-unauthorized-physical-connections:000:9c0b0e8b9d6e",
+    "covered": false,
+    "entailment": 0.0012,
+    "label": "S5"
+   },
+   "cm-f1f92195004d": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#description:001:543b1fbcd749",
+    "covered": false,
+    "entailment": 0.0045,
+    "label": "S2"
+   },
+   "cm-f200ffe94c1b": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-8-route-traffic-to-authenticated-proxy-servers:000:66158939eba9",
+    "covered": true,
+    "entailment": 0.9792,
+    "label": "S5"
+   },
+   "cm-f2b4393e4535": {
+    "chunk_id": "cwe-top25-2025/CWE-284#description:000:12bc07854e6b",
+    "covered": false,
+    "entailment": 0.0059,
+    "label": "S1"
+   },
+   "cm-f4869b7c4e74": {
+    "chunk_id": "mitre-attack-enterprise/T1129#description:000:0ab904152d0f",
+    "covered": false,
+    "entailment": 0.4738,
+    "label": "S5"
+   },
+   "cm-f49492310b32": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:002:f6ac23bef926",
+    "covered": true,
+    "entailment": 0.9873,
+    "label": "S1"
+   },
+   "cm-f4b1d10d0ff9": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#1-cybersecurity-framework-csf-overview:000:3b7ae14c3861",
+    "covered": true,
+    "entailment": 0.9796,
+    "label": "S5"
+   },
+   "cm-f51ac8e84ed4": {
+    "chunk_id": "mitre-attack-enterprise/T1048.002#description:000:4c3e87d17586",
+    "covered": false,
+    "entailment": 0.014,
+    "label": "S5"
+   },
+   "cm-f5648b53999e": {
+    "chunk_id": "nist-sp800-53r5/SC-1#discussion:000:fe052696392d",
+    "covered": false,
+    "entailment": 0.0018,
+    "label": "S5"
+   },
+   "cm-f5d8ac371759": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-24-personally-identifiable-information:000:57ed79051d80",
+    "covered": false,
+    "entailment": 0.0021,
+    "label": "S3"
+   },
+   "cm-f5f7d683ed9a": {
+    "chunk_id": "mitre-attack-enterprise/T1049#description:000:6b4a548e35df",
+    "covered": false,
+    "entailment": 0.0396,
+    "label": "S3"
+   },
+   "cm-f8537a9f6f15": {
+    "chunk_id": "mitre-attack-enterprise/T1572#description:000:e200b4a01fd4",
+    "covered": false,
+    "entailment": 0.0085,
+    "label": "S1"
+   },
+   "cm-f8852be02c14": {
+    "chunk_id": "mitre-attack-enterprise/T1498.001#description:000:5eccf7484ff4",
+    "covered": true,
+    "entailment": 0.8865,
+    "label": "S2"
+   },
+   "cm-f9e3ec32a1db": {
+    "chunk_id": "mitre-attack-enterprise/T1588.002#description:000:8c6de5076d9b",
+    "covered": false,
+    "entailment": 0.0051,
+    "label": "S4"
+   },
+   "cm-fb032289ca7b": {
+    "chunk_id": "nist-sp800-53r5/SI-4#discussion:001:63a7b671ea91",
+    "covered": false,
+    "entailment": 0.0109,
+    "label": "S4"
+   },
+   "cm-fb0a4fe1225b": {
+    "chunk_id": "mitre-attack-enterprise/T1090.003#description:000:c20996b068f5",
+    "covered": false,
+    "entailment": 0.0581,
+    "label": "S1"
+   },
+   "cm-fb4485454605": {
+    "chunk_id": "mitre-attack-enterprise/M1025#description:000:6ff55936dbb2",
+    "covered": false,
+    "entailment": 0.0006,
+    "label": "S5"
+   },
+   "cm-fb8f8e285626": {
+    "chunk_id": "nist-sp800-53r5/IA-1#discussion:000:b76ed6d7d9b5",
+    "covered": false,
+    "entailment": 0.0614,
+    "label": "S4"
+   },
+   "cm-fbb9b46d9ff4": {
+    "chunk_id": "nist-sp800-53r5/SI-4#si-4-2-automated-tools-and-mechanisms-for-real-time-analysis:000:26fb2b5c69b5",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S4"
+   },
+   "cm-fbf1d9cbb86b": {
+    "chunk_id": "owasp-top10-2021/A07_2021-Identification_and_Authentication_Failures#how-to-prevent:000:138418b922d5",
+    "covered": false,
+    "entailment": 0.0019,
+    "label": "S1"
+   },
+   "cm-fd9bb9dccbba": {
+    "chunk_id": "mitre-attack-enterprise/T1205#description:000:61f6061601dd",
+    "covered": false,
+    "entailment": 0.0027,
+    "label": "S3"
+   },
+   "cm-fe92723660a9": {
+    "chunk_id": "restricted-records/r06-pentest-findings#remediation-plan:000:f69fd8f1d3e2",
+    "covered": false,
+    "entailment": 0.0122,
+    "label": "S2"
+   },
+   "cm-fec6667c0198": {
+    "chunk_id": "nist-sp800-53r5/AC-2#ac-2-7-privileged-user-accounts:000:b0c8e0cc3fa7",
+    "covered": true,
+    "entailment": 0.9892,
+    "label": "S4"
+   },
+   "cm-ff11f852b3b6": {
+    "chunk_id": "cwe-top25-2025/CWE-79#potential-mitigations:001:c705c821638c",
+    "covered": false,
+    "entailment": 0.0363,
+    "label": "S2"
+   },
+   "cm-ff5c84f7c886": {
+    "chunk_id": "nist-sp800-53r5/SC-31#control:000:7b996a8196ba",
+    "covered": false,
+    "entailment": 0.0039,
+    "label": "S2"
+   },
+   "cm-ff7ab6b43125": {
+    "chunk_id": "mitre-attack-enterprise/T1095#description:000:9720377a2858",
+    "covered": false,
+    "entailment": 0.0021,
+    "label": "S2"
+   }
+  },
+  "cybermetric-80": {
+   "cm-002b5d2bbc74": {
+    "chunk_id": "nist-sp800-53r5/AC-18#ac-18-1-authentication-and-encryption:000:4be0f3b2f08a",
+    "covered": true,
+    "entailment": 0.9072,
+    "label": "S1"
+   },
+   "cm-009f435d1c9c": {
+    "chunk_id": "nist-sp800-53r5/AU-6#control:000:0ae41c5530dd",
+    "covered": false,
+    "entailment": 0.1133,
+    "label": "S3"
+   },
+   "cm-036bf05559e6": {
+    "chunk_id": "nist-sp800-53r5/IA-2#ia-2-1-multi-factor-authentication-to-privileged-accounts:000:6fe86a749d16",
+    "covered": true,
+    "entailment": 0.9941,
+    "label": "S1"
+   },
+   "cm-088784048b80": {
+    "chunk_id": "mitre-attack-enterprise/T1552.004#description:000:1c356e880ca6",
+    "covered": false,
+    "entailment": 0.0017,
+    "label": "S3"
+   },
+   "cm-0c11424e882d": {
+    "chunk_id": "nist-sp800-53r5/SI-13#si-13-1-transferring-component-responsibilities:000:601947ea2c1d",
+    "covered": false,
+    "entailment": 0.0743,
+    "label": "S3"
+   },
+   "cm-0c60ac8c422b": {
+    "chunk_id": "community-notes/note20-password-managers#why-it-helps:000:ab214f90cae4",
+    "covered": false,
+    "entailment": 0.0282,
+    "label": "S1"
+   },
+   "cm-0ff4674db658": {
+    "chunk_id": "mitre-attack-enterprise/T1567.002#description:000:37d061f38795",
+    "covered": false,
+    "entailment": 0.0085,
+    "label": "S2"
+   },
+   "cm-13ecdf87a388": {
+    "chunk_id": "mitre-attack-enterprise/T1674#description:000:d1eeafde4bb3",
+    "covered": false,
+    "entailment": 0.0006,
+    "label": "S3"
+   },
+   "cm-1624b47fd833": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#gv-rr-roles-responsibilities-and-authorities:000:89663c149309",
+    "covered": true,
+    "entailment": 0.9655,
+    "label": "S1"
+   },
+   "cm-2907143ca0d6": {
+    "chunk_id": "owasp-llm-2025/LLM01_PromptInjection#prevention-and-mitigation-strategies:000:e2dce858d3e8",
+    "covered": true,
+    "entailment": 0.8641,
+    "label": "S4"
+   },
+   "cm-2a10947e937d": {
+    "chunk_id": "nist-sp800-53r5/SI-4#control:000:cf18bb8d41eb",
+    "covered": false,
+    "entailment": 0.0374,
+    "label": "S4"
+   },
+   "cm-2b160d8bd50a": {
+    "chunk_id": "cwe-top25-2025/CWE-787#observed-examples:001:490f9c7eb178",
+    "covered": false,
+    "entailment": 0.0148,
+    "label": "S3"
+   },
+   "cm-374a77d00da4": {
+    "chunk_id": "cwe-top25-2025/CWE-122#potential-mitigations:000:1709dd98b153",
+    "covered": false,
+    "entailment": 0.0689,
+    "label": "S5"
+   },
+   "cm-37843f51be7c": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-14-protect-against-unauthorized-physical-connections:000:9c0b0e8b9d6e",
+    "covered": false,
+    "entailment": 0.1559,
+    "label": "S3"
+   },
+   "cm-38911eb455c3": {
+    "chunk_id": "nist-sp800-53r5/AC-22#discussion:000:0158e8b09968",
+    "covered": false,
+    "entailment": 0.0016,
+    "label": "S4"
+   },
+   "cm-3a5e0a8b1365": {
+    "chunk_id": "nist-sp800-53r5/SC-16#sc-16-1-integrity-verification:000:9fae8d6b2050",
+    "covered": false,
+    "entailment": 0.422,
+    "label": "S3"
+   },
+   "cm-3b725f7bcdcb": {
+    "chunk_id": "nist-sp800-53r5/SC-45#sc-45-2-secondary-authoritative-time-source:000:1fcd9d234738",
+    "covered": false,
+    "entailment": 0.0033,
+    "label": "S5"
+   },
+   "cm-40ed820a61d4": {
+    "chunk_id": "mitre-attack-enterprise/T1587.003#description:000:98c3d0c20ec8",
+    "covered": false,
+    "entailment": 0.0244,
+    "label": "S3"
+   },
+   "cm-421f5d9ab872": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-1-improving-risk-management-communication:001:0629bdf2a33e",
+    "covered": false,
+    "entailment": 0.0094,
+    "label": "S2"
+   },
+   "cm-42f4bc346b8d": {
+    "chunk_id": "mitre-attack-enterprise/T1557.002#description:000:7212d632cae5",
+    "covered": true,
+    "entailment": 0.9909,
+    "label": "S1"
+   },
+   "cm-437eb3028fb4": {
+    "chunk_id": "nist-sp800-53r5/SC-8#sc-8-1-cryptographic-protection:000:527c86d1fa74",
+    "covered": true,
+    "entailment": 0.9715,
+    "label": "S2"
+   },
+   "cm-4691bcb846ff": {
+    "chunk_id": "mitre-attack-enterprise/M1037#description:000:ad42500e649a",
+    "covered": false,
+    "entailment": 0.2113,
+    "label": "S5"
+   },
+   "cm-48714fd57d7d": {
+    "chunk_id": "mitre-attack-enterprise/T1608.005#description:000:f9bd3eb8be81",
+    "covered": false,
+    "entailment": 0.0093,
+    "label": "S1"
+   },
+   "cm-4bf9fac61140": {
+    "chunk_id": "mitre-attack-enterprise/T1684.001#description:000:447a1b4e04d1",
+    "covered": false,
+    "entailment": 0.0061,
+    "label": "S3"
+   },
+   "cm-53245f454a4c": {
+    "chunk_id": "mitre-attack-enterprise/T1686.001#description:000:96f066b84aa9",
+    "covered": false,
+    "entailment": 0.0791,
+    "label": "S1"
+   },
+   "cm-5bfa3b5609fa": {
+    "chunk_id": "nist-sp800-53r5/AU-13#control:000:443269112d71",
+    "covered": true,
+    "entailment": 0.9567,
+    "label": "S3"
+   },
+   "cm-5ed71db97b7d": {
+    "chunk_id": "nist-sp800-53r5/AU-13#control:000:443269112d71",
+    "covered": false,
+    "entailment": 0.0052,
+    "label": "S1"
+   },
+   "cm-63a673f3ff26": {
+    "chunk_id": "mitre-attack-enterprise/T1071.002#description:000:8d3c59cb11f1",
+    "covered": false,
+    "entailment": 0.0005,
+    "label": "S5"
+   },
+   "cm-6d6d668ec74e": {
+    "chunk_id": "nist-sp800-53r5/SC-12#sc-12-2-symmetric-keys:000:3f79248df010",
+    "covered": true,
+    "entailment": 0.9719,
+    "label": "S4"
+   },
+   "cm-74379624672d": {
+    "chunk_id": "mitre-attack-enterprise/T1498.001#description:000:5eccf7484ff4",
+    "covered": false,
+    "entailment": 0.0028,
+    "label": "S1"
+   },
+   "cm-769265d0dd03": {
+    "chunk_id": "nist-sp800-53r5/SC-17#discussion:000:bc41f0359aeb",
+    "covered": false,
+    "entailment": 0.0247,
+    "label": "S5"
+   },
+   "cm-7bf021892fd5": {
+    "chunk_id": "mitre-attack-enterprise/M1016#description:001:c480db5ad6af",
+    "covered": false,
+    "entailment": 0.0112,
+    "label": "S3"
+   },
+   "cm-7d76e90d790b": {
+    "chunk_id": "mitre-attack-enterprise/T1499.004#description:000:7ed93fd69334",
+    "covered": false,
+    "entailment": 0.0016,
+    "label": "S1"
+   },
+   "cm-7e871c93fb15": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#appendix-b-csf-tiers:002:934459c4f20b",
+    "covered": false,
+    "entailment": 0.0418,
+    "label": "S4"
+   },
+   "cm-86b33bb37840": {
+    "chunk_id": "cwe-top25-2025/CWE-120#potential-mitigations:002:d9c9270f2056",
+    "covered": false,
+    "entailment": 0.0577,
+    "label": "S3"
+   },
+   "cm-8a4b54f84ac9": {
+    "chunk_id": "nist-sp800-53r5/SI-3#si-3-10-malicious-code-analysis:000:841a9bf53dd3",
+    "covered": true,
+    "entailment": 0.524,
+    "label": "S1"
+   },
+   "cm-957b8d90708a": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-7-split-tunneling-for-remote-devices:000:0648869ef2c7",
+    "covered": false,
+    "entailment": 0.003,
+    "label": "S3"
+   },
+   "cm-9a93f83f3721": {
+    "chunk_id": "mitre-attack-enterprise/T1499#description:001:1642f9aaeee3",
+    "covered": true,
+    "entailment": 0.6952,
+    "label": "S1"
+   },
+   "cm-9cf0f59f7c6a": {
+    "chunk_id": "nist-sp800-53r5/SI-19#si-19-4-removal-masking-encryption-hashing-or-replacement-of:000:03c63192cc99",
+    "covered": false,
+    "entailment": 0.0051,
+    "label": "S5"
+   },
+   "cm-9d8fcd4970da": {
+    "chunk_id": "nist-sp800-53r5/SC-17#discussion:000:bc41f0359aeb",
+    "covered": false,
+    "entailment": 0.0024,
+    "label": "S2"
+   },
+   "cm-9db8690f0f98": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#preface:000:39318d320e1a",
+    "covered": false,
+    "entailment": 0.2705,
+    "label": "S2"
+   },
+   "cm-a64757ba6079": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#description:000:dfd994106030",
+    "covered": false,
+    "entailment": 0.0046,
+    "label": "S2"
+   },
+   "cm-a8284f7f75c2": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#pr-ds-data-security:000:7003babf0aae",
+    "covered": true,
+    "entailment": 0.9949,
+    "label": "S3"
+   },
+   "cm-ab250bbba55e": {
+    "chunk_id": "mitre-attack-enterprise/T1557.003#description:000:141e126961ac",
+    "covered": false,
+    "entailment": 0.0057,
+    "label": "S1"
+   },
+   "cm-ac3204a664ef": {
+    "chunk_id": "mitre-attack-enterprise/M1035#description:000:55abb13a1c47",
+    "covered": true,
+    "entailment": 0.9095,
+    "label": "S3"
+   },
+   "cm-b4465f3b3377": {
+    "chunk_id": "mitre-attack-enterprise/T1571#description:000:db2e8170097a",
+    "covered": false,
+    "entailment": 0.0045,
+    "label": "S3"
+   },
+   "cm-b61b9edc8e04": {
+    "chunk_id": "cwe-top25-2025/CWE-200#observed-examples:001:f0cb95626b56",
+    "covered": false,
+    "entailment": 0.0231,
+    "label": "S2"
+   },
+   "cm-b6dcbe0946ec": {
+    "chunk_id": "mitre-attack-enterprise/T1018#description:000:082f980469a5",
+    "covered": false,
+    "entailment": 0.24,
+    "label": "S2"
+   },
+   "cm-b7d90c744ecb": {
+    "chunk_id": "cwe-top25-2025/CWE-78#observed-examples:001:fcf065fc6480",
+    "covered": false,
+    "entailment": 0.0342,
+    "label": "S2"
+   },
+   "cm-b80e52c1c622": {
+    "chunk_id": "nist-sp800-53r5/SI-7#si-7-6-cryptographic-protection:000:446c524a92b9",
+    "covered": false,
+    "entailment": 0.008,
+    "label": "S2"
+   },
+   "cm-b866bc2a8ded": {
+    "chunk_id": "nist-sp800-53r5/SC-12#control:000:f83513edf967",
+    "covered": false,
+    "entailment": 0.2809,
+    "label": "S5"
+   },
+   "cm-ba24e0a2d7fb": {
+    "chunk_id": "mitre-attack-enterprise/T1110#description:000:bc6bb00e327f",
+    "covered": true,
+    "entailment": 0.9825,
+    "label": "S4"
+   },
+   "cm-c05d0aab49ee": {
+    "chunk_id": "mitre-attack-enterprise/M1047#description:000:7306edf50295",
+    "covered": true,
+    "entailment": 0.9758,
+    "label": "S2"
+   },
+   "cm-c12797da129b": {
+    "chunk_id": "mitre-attack-enterprise/T1095#description:000:9720377a2858",
+    "covered": false,
+    "entailment": 0.017,
+    "label": "S5"
+   },
+   "cm-c3379299619b": {
+    "chunk_id": "nist-sp800-53r5/SC-17#discussion:000:bc41f0359aeb",
+    "covered": true,
+    "entailment": 0.9801,
+    "label": "S1"
+   },
+   "cm-c69841526e21": {
+    "chunk_id": "mitre-attack-enterprise/M1030#description:000:8ee8aaa2956d",
+    "covered": false,
+    "entailment": 0.0035,
+    "label": "S3"
+   },
+   "cm-c94349d51be5": {
+    "chunk_id": "mitre-attack-enterprise/T1687#description:000:38c8c3b3a47b",
+    "covered": false,
+    "entailment": 0.1664,
+    "label": "S4"
+   },
+   "cm-c96cf5dd7f38": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#2-introduction-to-the-csf-core:001:3b5d771176ca",
+    "covered": true,
+    "entailment": 0.9894,
+    "label": "S3"
+   },
+   "cm-cb802a17f35b": {
+    "chunk_id": "mitre-attack-enterprise/T1608.006#description:000:f934718a1882",
+    "covered": false,
+    "entailment": 0.0174,
+    "label": "S1"
+   },
+   "cm-cce666f715a9": {
+    "chunk_id": "owasp-top10-2021/A02_2021-Cryptographic_Failures#description:000:dfd994106030",
+    "covered": false,
+    "entailment": 0.0006,
+    "label": "S2"
+   },
+   "cm-cf921a9e072d": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#5-2-improving-integration-with-other-risk-management-program:002:d6bbd4fd2512",
+    "covered": true,
+    "entailment": 0.9852,
+    "label": "S5"
+   },
+   "cm-cffbee57d8fc": {
+    "chunk_id": "mitre-attack-enterprise/T1574.005#description:000:05640540b4e6",
+    "covered": false,
+    "entailment": 0.0376,
+    "label": "S5"
+   },
+   "cm-d7407965bdad": {
+    "chunk_id": "nist-sp800-53r5/SC-26#control:000:e1c3a4861b04",
+    "covered": false,
+    "entailment": 0.0056,
+    "label": "S4"
+   },
+   "cm-d871f1f57a2c": {
+    "chunk_id": "mitre-attack-enterprise/T1671#description:000:b0692fc38f46",
+    "covered": false,
+    "entailment": 0.0163,
+    "label": "S4"
+   },
+   "cm-da89efd87f1a": {
+    "chunk_id": "nist-sp800-53r5/IA-5#ia-5-12-biometric-authentication-performance:000:0f4eaacf3834",
+    "covered": true,
+    "entailment": 0.9904,
+    "label": "S1"
+   },
+   "cm-dc5bf046c895": {
+    "chunk_id": "restricted-records/r02-incident-postmortem#classification:000:3ef9dd1548c2",
+    "covered": false,
+    "entailment": 0.0996,
+    "label": "S3"
+   },
+   "cm-de5b26b034c3": {
+    "chunk_id": "mitre-attack-enterprise/T1027.015#description:000:c43ec5da0745",
+    "covered": false,
+    "entailment": 0.0026,
+    "label": "S4"
+   },
+   "cm-df39e51a679f": {
+    "chunk_id": "nvd-cves/CVE-2023-46747#description:000:1479cf27a4a0",
+    "covered": false,
+    "entailment": 0.2182,
+    "label": "S4"
+   },
+   "cm-e441fdf6f637": {
+    "chunk_id": "mitre-attack-enterprise/T1573.002#description:000:d04b68e695ac",
+    "covered": false,
+    "entailment": 0.0011,
+    "label": "S3"
+   },
+   "cm-e4fefd040681": {
+    "chunk_id": "mitre-attack-enterprise/T1219#description:000:d001dc7bb929",
+    "covered": false,
+    "entailment": 0.0045,
+    "label": "S5"
+   },
+   "cm-e6442a5cc96b": {
+    "chunk_id": "cwe-top25-2025/CWE-120#potential-mitigations:000:7d8c0830d2f4",
+    "covered": false,
+    "entailment": 0.0474,
+    "label": "S3"
+   },
+   "cm-eeca90904d5c": {
+    "chunk_id": "mitre-attack-enterprise/T1071.002#description:000:8d3c59cb11f1",
+    "covered": false,
+    "entailment": 0.0101,
+    "label": "S4"
+   },
+   "cm-eee722d96ffa": {
+    "chunk_id": "mitre-attack-enterprise/T1001.002#description:000:93800a67183c",
+    "covered": false,
+    "entailment": 0.0158,
+    "label": "S3"
+   },
+   "cm-f18a62cb38da": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-14-protect-against-unauthorized-physical-connections:000:9c0b0e8b9d6e",
+    "covered": false,
+    "entailment": 0.0012,
+    "label": "S5"
+   },
+   "cm-f4869b7c4e74": {
+    "chunk_id": "mitre-attack-enterprise/T1129#description:000:0ab904152d0f",
+    "covered": false,
+    "entailment": 0.4738,
+    "label": "S5"
+   },
+   "cm-f4b1d10d0ff9": {
+    "chunk_id": "nist-csf-2.0/NIST.CSWP.29#1-cybersecurity-framework-csf-overview:000:3b7ae14c3861",
+    "covered": true,
+    "entailment": 0.9796,
+    "label": "S5"
+   },
+   "cm-f5d8ac371759": {
+    "chunk_id": "nist-sp800-53r5/SC-7#sc-7-24-personally-identifiable-information:000:57ed79051d80",
+    "covered": false,
+    "entailment": 0.0021,
+    "label": "S3"
+   },
+   "cm-fb4485454605": {
+    "chunk_id": "mitre-attack-enterprise/M1025#description:000:6ff55936dbb2",
+    "covered": false,
+    "entailment": 0.0006,
+    "label": "S5"
+   },
+   "cm-fbf1d9cbb86b": {
+    "chunk_id": "owasp-top10-2021/A07_2021-Identification_and_Authentication_Failures#how-to-prevent:000:138418b922d5",
+    "covered": false,
+    "entailment": 0.0019,
+    "label": "S1"
+   },
+   "cm-fec6667c0198": {
+    "chunk_id": "nist-sp800-53r5/AC-2#ac-2-7-privileged-user-accounts:000:b0c8e0cc3fa7",
+    "covered": true,
+    "entailment": 0.9892,
+    "label": "S4"
+   }
+  }
+ },
+ "threshold": 0.5,
+ "top_k": 5
+}

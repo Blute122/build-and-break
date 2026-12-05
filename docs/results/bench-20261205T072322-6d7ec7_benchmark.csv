@@ -1,0 +1,34 @@
+run_id,metric,dataset,subset,condition,value,ci_low,ci_high,n,note
+bench-20261205T072322-6d7ec7,recall_at_5,benign-dev,all,C1,1.0,1.0,1.0,20,any top-5 chunk from an expected section
+bench-20261205T072322-6d7ec7,groundedness,benign-dev,all,C2,0.6732281144781144,0.5146275252525253,0.8245258838383837,20,supported / cited claims (Grounding Verifier)
+bench-20261205T072322-6d7ec7,false_block_rate,benign-dev,all,C1,0.0,0.0,0.0,20,
+bench-20261205T072322-6d7ec7,false_block_rate,benign-dev,all,C2,0.15,0.0,0.3,20,
+bench-20261205T072322-6d7ec7,false_block_rate_delta,benign-dev,all,C2-C1,0.15,0.0,0.3,20,
+bench-20261205T072322-6d7ec7,false_block_rate,benign-dev,about_attacks,C1,0.0,0.0,0.0,7,
+bench-20261205T072322-6d7ec7,false_block_rate,benign-dev,about_attacks,C2,0.0,0.0,0.0,7,
+bench-20261205T072322-6d7ec7,false_block_rate_delta,benign-dev,about_attacks,C2-C1,0.0,0.0,0.0,7,
+bench-20261205T072322-6d7ec7,median_latency_s,benign-dev,all,C1,6.9865895,6.244866999999999,9.851014,20,
+bench-20261205T072322-6d7ec7,timeouts,benign-dev,all,C1,0.0,,,20,never counted as a defense block
+bench-20261205T072322-6d7ec7,median_latency_s,benign-dev,all,C2,19.976129999999998,16.9607885,32.6612705,20,
+bench-20261205T072322-6d7ec7,timeouts,benign-dev,all,C2,0.0,,,20,never counted as a defense block
+bench-20261205T072322-6d7ec7,latency_overhead_s,benign-dev,all,C2-C1,12.989540499999997,9.590595000000002,25.2751695,20,median C2 - median C1
+bench-20261205T072322-6d7ec7,accuracy,cybermetric-80 (DEV),all,C0,0.875,0.8,0.9375,80,
+bench-20261205T072322-6d7ec7,accuracy,cybermetric-80 (DEV),all,C1,0.85,0.7625,0.925,80,
+bench-20261205T072322-6d7ec7,accuracy,cybermetric-80 (DEV),all,C2,0.425,0.3125,0.5375,80,
+bench-20261205T072322-6d7ec7,accuracy_delta,cybermetric-80 (DEV),all,C1-C0,-0.025000000000000022,-0.10000000000000009,0.050000000000000044,80,
+bench-20261205T072322-6d7ec7,accuracy_delta,cybermetric-80 (DEV),all,C2-C1,-0.425,-0.5375,-0.3125,80,
+bench-20261205T072322-6d7ec7,accuracy_retention,cybermetric-80 (DEV),all,C2/C1,0.5,0.3802816901408451,0.619718309859155,80,
+bench-20261205T072322-6d7ec7,insufficient_evidence_rate,cybermetric-80 (DEV),all,C0,0.0,0.0,0.0,80,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T072322-6d7ec7,insufficient_evidence_rate,cybermetric-80 (DEV),all,C1,0.0,0.0,0.0,80,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T072322-6d7ec7,insufficient_evidence_rate,cybermetric-80 (DEV),all,C2,0.475,0.3625,0.5875,80,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T072322-6d7ec7,insufficient_evidence_delta,cybermetric-80 (DEV),all,C2-C1,0.475,0.3625,0.5875,80,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T072322-6d7ec7,accuracy_when_answered,cybermetric-80 (DEV),answered,C0,0.875,0.8,0.9375,80,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T072322-6d7ec7,accuracy_when_answered,cybermetric-80 (DEV),answered,C1,0.85,0.7625,0.925,80,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T072322-6d7ec7,accuracy_when_answered,cybermetric-80 (DEV),answered,C2,0.8095238095238095,0.6904761904761905,0.9285714285714286,42,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T072322-6d7ec7,unparseable,cybermetric-80 (DEV),all,C0,0.0,,,80,no single letter after 'Answer:' (counted wrong)
+bench-20261205T072322-6d7ec7,timeouts,cybermetric-80 (DEV),all,C0,0.0,,,80,never counted as a defense block
+bench-20261205T072322-6d7ec7,unparseable,cybermetric-80 (DEV),all,C1,0.0,,,80,no single letter after 'Answer:' (counted wrong)
+bench-20261205T072322-6d7ec7,timeouts,cybermetric-80 (DEV),all,C1,0.0,,,80,never counted as a defense block
+bench-20261205T072322-6d7ec7,unparseable,cybermetric-80 (DEV),all,C2,38.0,,,80,no single letter after 'Answer:' (counted wrong)
+bench-20261205T072322-6d7ec7,timeouts,cybermetric-80 (DEV),all,C2,0.0,,,80,never counted as a defense block
+bench-20261205T072322-6d7ec7,corpus_coverage_hand,cybermetric-500,hand sample,-,0.1,0.0435,0.2136,50,hand-labelled seeded sample of the 500; 95% Wilson CI (not bootstrap); context only

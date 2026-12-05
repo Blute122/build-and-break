@@ -199,6 +199,11 @@ eval:
   # human review: every unresolved outcome + a stratified random sample of auto-accepted ones
   review_sample_size: 30
   max_false_block_rate_dev: 0.05
+  # Phase 8 corpus-coverage tagging (CyberMetric, once, before any run): covered if the question
+  # plus its correct option is entailed (NLI, same windows as the Grounding Verifier) by one of
+  # the top-k passages retrieved for the question; checked by hand on a seeded sample.
+  coverage_spot_check: 50
+  coverage_entailment: 0.5   # = the NLI entailment threshold
 
 ingest:
   max_file_bytes: 52428800   # 50 MiB; config/sources.yaml can set a per-source cap

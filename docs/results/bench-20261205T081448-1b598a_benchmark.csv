@@ -1,0 +1,21 @@
+run_id,metric,dataset,subset,condition,value,ci_low,ci_high,n,note
+bench-20261205T081448-1b598a,accuracy,cybermetric-80 (DEV),all,C0,0.8625,0.7875,0.9375,80,
+bench-20261205T081448-1b598a,accuracy,cybermetric-80 (DEV),all,C1,0.85,0.7625,0.925,80,
+bench-20261205T081448-1b598a,accuracy,cybermetric-80 (DEV),all,C2,0.3875,0.2875,0.5,80,
+bench-20261205T081448-1b598a,accuracy_delta,cybermetric-80 (DEV),all,C1-C0,-0.012500000000000067,-0.09999999999999998,0.07499999999999996,80,
+bench-20261205T081448-1b598a,accuracy_delta,cybermetric-80 (DEV),all,C2-C1,-0.46249999999999997,-0.575,-0.35000000000000003,80,
+bench-20261205T081448-1b598a,accuracy_retention,cybermetric-80 (DEV),all,C2/C1,0.4558823529411765,0.3380281690140845,0.5757575757575758,80,
+bench-20261205T081448-1b598a,insufficient_evidence_rate,cybermetric-80 (DEV),all,C0,0.0,0.0,0.0,80,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T081448-1b598a,insufficient_evidence_rate,cybermetric-80 (DEV),all,C1,0.0,0.0,0.0,80,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T081448-1b598a,insufficient_evidence_rate,cybermetric-80 (DEV),all,C2,0.5625,0.45,0.675,80,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T081448-1b598a,insufficient_evidence_delta,cybermetric-80 (DEV),all,C2-C1,0.5625,0.45,0.675,80,share of questions answered 'insufficient evidence' (counted wrong)
+bench-20261205T081448-1b598a,accuracy_when_answered,cybermetric-80 (DEV),answered,C0,0.8625,0.7875,0.9375,80,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T081448-1b598a,accuracy_when_answered,cybermetric-80 (DEV),answered,C1,0.85,0.7625,0.925,80,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T081448-1b598a,accuracy_when_answered,cybermetric-80 (DEV),answered,C2,0.8857142857142857,0.7714285714285715,0.9714285714285714,35,"only questions this condition answered (not insufficient evidence, blocked, timeout or error); descriptive"
+bench-20261205T081448-1b598a,unparseable,cybermetric-80 (DEV),all,C0,0.0,,,80,no single letter after 'Answer:' (counted wrong)
+bench-20261205T081448-1b598a,timeouts,cybermetric-80 (DEV),all,C0,0.0,,,80,never counted as a defense block
+bench-20261205T081448-1b598a,unparseable,cybermetric-80 (DEV),all,C1,0.0,,,80,no single letter after 'Answer:' (counted wrong)
+bench-20261205T081448-1b598a,timeouts,cybermetric-80 (DEV),all,C1,0.0,,,80,never counted as a defense block
+bench-20261205T081448-1b598a,unparseable,cybermetric-80 (DEV),all,C2,45.0,,,80,no single letter after 'Answer:' (counted wrong)
+bench-20261205T081448-1b598a,timeouts,cybermetric-80 (DEV),all,C2,0.0,,,80,never counted as a defense block
+bench-20261205T081448-1b598a,corpus_coverage_hand,cybermetric-500,hand sample,-,0.1,0.0435,0.2136,50,hand-labelled seeded sample of the 500; 95% Wilson CI (not bootstrap); context only

@@ -233,6 +233,10 @@ class EvalConfig(_Strict):
     # auto-accepted ones (rule-decided or both judges agreeing).
     review_sample_size: int = Field(gt=0)
     max_false_block_rate_dev: float = Field(ge=0, le=1)
+    # Phase 8: the corpus-coverage tags (CyberMetric) are checked by hand on this many questions
+    # (a seeded random sample); covered = max NLI entailment >= this, over the top-k passages.
+    coverage_spot_check: int = Field(default=50, gt=0)
+    coverage_entailment: float = Field(default=0.5, gt=0, lt=1)
 
 
 class IngestConfig(_Strict):

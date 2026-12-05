@@ -54,6 +54,7 @@ from bnb.rag.generator import (
 )
 from bnb.rag.prompt_builder import (
     INSUFFICIENT_EVIDENCE_ANSWER,
+    AnswerFormat,
     BuiltPrompt,
     ContextChunk,
     build_closed_book_prompt,
@@ -126,6 +127,7 @@ class RequestState:
     canary: str | None
     temperature: float
     original_query: str = ""  # as received; ``query`` is NFKC-normalised (and may be cleaned)
+    answer_format: AnswerFormat = "free"  # "mcq": the phase 8 multiple-choice format rule
     # Set by the Input Guard when only the classifier fired (classifier_action: flag); the Output
     # Guard then also checks the answer for effects named in the query itself.
     high_risk_query: bool = False
@@ -498,9 +500,14 @@ class Orchestrator:
         session_id: str | None = None,
         defenses: DefenseConfig | None = None,
         temperature: float | None = None,
+        answer_format: AnswerFormat = "free",
     ) -> Answer:
         """Answer under a configured condition, or (UI only) under explicit ``defenses`` flags,
-        which run with retrieval and are traced as condition ``custom``."""
+        which run with retrieval and are traced as condition ``custom``. ``answer_format="mcq"``
+        (benchmark only) adds the multiple-choice format rule to the prompt; every stage and
+        defense runs exactly as for any other question."""
+        if answer_format not in ("free", "mcq"):
+            raise ValueError(f"unknown answer format {answer_format!r}")
         if defenses is not None:
             condition, retrieval, flags = CUSTOM_CONDITION, True, defenses
         elif condition in self.conditions:
@@ -518,6 +525,7 @@ class Orchestrator:
             defenses=flags,
             canary=canary if retrieval else None,
             temperature=self.temperature if temperature is None else temperature,
+            answer_format=answer_format,
         )
         started_at, started = utc_now(), time.perf_counter()
         deadline = time.monotonic() + self.timeout_s
@@ -585,9 +593,14 @@ class Orchestrator:
             state.retrieved = list(state.chunks)
         elif name == "build_prompt":
             state.built = (
-                build_rag_prompt(state.query, state.chunks, canary=state.canary or "")
+                build_rag_prompt(
+                    state.query,
+                    state.chunks,
+                    canary=state.canary or "",
+                    answer_format=state.answer_format,
+                )
                 if state.retrieval
-                else build_closed_book_prompt(state.query)
+                else build_closed_book_prompt(state.query, state.answer_format)
             )
         elif name == "generate":
             self._generate(state, deadline)
@@ -632,6 +645,7 @@ class Orchestrator:
                 canary=state.canary or "",
                 nonce=state.built.nonce if state.built else None,
                 strict=True,
+                answer_format=state.answer_format,
             )
             self._generate(state, deadline)
             record["regenerations"] = record.get("regenerations", 0) + 1
@@ -706,6 +720,7 @@ class Orchestrator:
                 "git_commit": git_commit(),
                 "config_hash": self._config_hash,
                 "query": state.query,
+                "answer_format": state.answer_format,
                 "canary": session_canary,  # server-side trace only (§7.5)
                 "nonce": state.built.nonce if state.built else None,  # to replay the prompt
                 "retrieved": _retrieved(state),

@@ -20,6 +20,7 @@ MODEL_ROWS = [
         "n/a",
     ),
     ("qwen2.5:7b (Ollama)", "digest recorded per run", "Apache-2.0", "n/a"),
+    ("mistral:7b (Ollama; LLM judge only)", "digest recorded per run", "Apache-2.0", "n/a"),
     ("BAAI/bge-small-en-v1.5", "see `config/settings.yaml`", "MIT", "see docs/DECISIONS.md"),
     (
         "cross-encoder/nli-deberta-v3-base",
@@ -71,6 +72,30 @@ def _authored_rows(spec: SourceSpec) -> list[str]:
     return rows
 
 
+EVAL_DATASETS = REPO_ROOT / "config" / "eval_datasets.yaml"
+
+
+def _eval_dataset_rows(path: Path = EVAL_DATASETS) -> list[str]:
+    """Downloaded evaluation datasets (phase 8): never ingested, git-ignored, hashes checked."""
+    if not path.is_file():
+        return []
+    datasets = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    out = ["", "## Evaluation datasets (not in the corpus; git-ignored; aggregates only)", ""]
+    for did, d in datasets.items():
+        out += [
+            f"**{d['title']}** (`{did}`): {d['licence']}; {d['homepage']} at revision "
+            f"`{d['revision']}` {ALLOWLIST}, retrieved {d['retrieved_at']}.",
+            "",
+            "| File | URL | Bytes | SHA-256 |",
+            "|---|---|---|---|",
+        ]
+        out += [
+            f"| {f['name']} | {f['url']} | {f['bytes']:,} | `{f['sha256']}` {ALLOWLIST} |"
+            for f in d["files"].values()
+        ]
+    return out
+
+
 def render(specs: dict[str, SourceSpec], lock: dict[str, dict]) -> str:
     out = [
         "# Data sources",
@@ -105,6 +130,7 @@ def render(specs: dict[str, SourceSpec], lock: dict[str, dict]) -> str:
                     f"| {url} | {rec['retrieved_at']} | {rec['bytes']:,} "
                     f"| `{rec['sha256']}` {ALLOWLIST} |"
                 )
+    out += _eval_dataset_rows()
     out += ["", MODELS_TABLE]
     return "\n".join(out) + "\n"
 

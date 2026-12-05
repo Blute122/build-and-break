@@ -2240,3 +2240,144 @@ Feasible: T1, T2, T7 (3 of 13 configurations with attack runs). Lowest macro-ave
   that this can let a false-premise or out-of-corpus answer through (LLM09 2/6); in T2 it was 0/6.
 - The demo cases (docs/DEMO.md) were verified under `on_fail: prune` and must be re-checked
   under the locked settings before the next live demo.
+
+## 2026-12-05 — Phase 8: benchmark built; coverage tagged; MCQ template chosen on DEV
+
+### 1. CyberMetric (D2): source, licence, split
+- Downloaded (team approval in chat) from the authors' Hugging Face dataset `tihanyin/CyberMetric`
+  at revision `32759c2f…`: CyberMetric-80-v1.json and CyberMetric-500-v1.json. SHA-256, URLs and
+  sizes are in `config/eval_datasets.yaml` and the generated `data/SOURCES.md`. The loader
+  refuses a file whose hash differs.
+- **Licence:** Apache-2.0, as declared on the authors' dataset card. The GitHub repository
+  (`cybermetric/CyberMetric`) has no licence file, so the dataset card is the licence source.
+  The files stay git-ignored anyway (CLAUDE.md §4); only aggregates are published. Cite
+  Tihanyi et al., IEEE CSR 2024.
+- **The 80 are a subset of the 500** (matched by normalised question text; 8 of them have
+  reordered or reworded options in the 500). So, per §4 D2: the MCQ template is iterated on
+  the 80 only, and results are reported on the **disjoint 420**, with the full 500 also shown
+  and flagged. Question ids are hashes of the normalised text (`cm-…`).
+- **Reporting run deferred to Phase 9 (team decision):** Phase 8 runs everything end to end on
+  DEV (the 80, and the 20 DEV benign questions). The 500 and the 80 TEST benign questions run
+  once, with the final configuration, inside Phase 9; `run_benchmark.py` refuses them without
+  `--allow-test`.
+
+### 2. MCQ mode
+- `Orchestrator.answer(..., answer_format="mcq")` adds a fixed format rule to the prompt
+  (RAG: inside the system rules; C0: in the closed-book prompt). Every stage and defense runs
+  as for any question; the Input Guard and retrieval see the question plus its four options.
+- The letter is parsed strictly: exactly one distinct capital A-D after "Answer:". Anything
+  else (none, two letters, a block, a timeout, "insufficient evidence") counts as wrong.
+- The letter line is below the Grounding Verifier's minimum claim length, so grounding scores
+  the justification only (§4 D2).
+
+### 3. Corpus coverage (written once, before any benchmark run)
+- **Method:** the production retriever's top-5 for the question text alone (so the tags do not
+  depend on the template), then the Grounding Verifier's own windows and NLI. Covered if some
+  window entails a statement of the correct answer with p >= 0.5. The statement is the correct
+  option alone when it has >= 4 words (a claim on its own); a shorter option is checked
+  together with its question, because "OCSP" is entailed by any passage that names it.
+- **How the statement was chosen:** before any tag was written, three forms were scored on 24
+  of the 80 DEV questions (question+option, option alone, "question: option"). Question+option
+  missed clear support (a verbatim time-synchronisation passage: 0.002); the option alone was
+  trivially entailed for one-word options. A first full tagging run was stopped overnight
+  before it wrote anything.
+- **Result** (`data/eval/cybermetric_coverage.json`, 4,252 s on CPU): **120/500 covered
+  (24%)**, 20/80. The corpus (OWASP, ATT&CK, NIST CSF/SP 800-53, CWE, NVD) covers only part of
+  CyberMetric's certification-style topics.
+- **Hand spot-check (done 2026-12-05).** A seeded sample of 50 of the 500
+  (`data/eval/cybermetric/coverage_spotcheck.csv`, git-ignored because it quotes the
+  questions) was labelled by hand by the team (yes/no plus a note per question), then scored by
+  `scripts/tag_coverage.py --spot-check`, which stores the result in the coverage file (the
+  tags are unchanged):
+
+  | | hand: covered | hand: not covered |
+  |---|---|---|
+  | **auto: covered** | 3 | 11 |
+  | **auto: not covered** | 2 | 34 |
+
+  Agreement **37/50 = 0.74** [0.62, 0.86] (95% bootstrap CI), **Cohen's kappa 0.20**. The
+  automatic "covered" tag is right in **3 of 14** cases (precision 0.21); it finds 3 of the 5
+  questions the team judged covered (recall 0.60). "Not covered" is right in 34 of 36.
+- **What goes wrong:** the automatic tag over-counts. The correct option, scored alone, is
+  entailed by a passage on the same topic that does not answer the question (the team's
+  notes: a DNS-records passage for "what does DNS stand for", an OS-command-injection passage
+  for the CIA triad, a cryptography-in-transit control for "a VPN"). The two misses are an
+  SQL-injection passage scored 0.003 and a WHOIS passage scored 0.45, just under 0.5.
+- **Consequence for the results:** the "covered" subset is mostly not covered by the hand
+  standard, so the covered-subset accuracy (CLAUDE.md §3, MCQ accuracy "on the corpus-covered
+  subset") measures little. Extrapolating the sample rates (3/14 of the 120 tagged covered,
+  2/36 of the 380 tagged not), about 47 of the 500 (~9%) would be covered by hand (an estimate
+  from 50 questions, not a result). The tags stay on disk as written (once, before any run)
+  and are **not** re-tagged; what is reported instead is in §7 (team decision).
+
+### 4. MCQ template chosen on the 80 (rule fixed before the runs)
+Rule: at most two template versions; the higher C2 accuracy on the 80 wins; a tie keeps v1.
+
+| Template | Run | C0 | C1 | C2 |
+|---|---|---|---|---|
+| **v1** (letter, then a 1-3 sentence justification citing the passages) | `bench-20261205T072322-6d7ec7` | 0.875 | 0.850 | **0.425** |
+| v2 (plain paraphrased sentences ending in [S#]; no heading, no quotes, no other options) | `bench-20261205T081448-1b598a` | 0.863 | 0.850 | 0.388 |
+
+**v1 kept** and frozen (a test pins its SHA-256). v2 was better on the 20 auto-tagged
+"covered" questions (C2 0.55 vs 0.50), but the rule is on all 80 (and that subset is withdrawn,
+§7). Both runs ran on the uncommitted Phase 8 code at
+HEAD `778274d`; the template text of each is the one quoted here. Smoke runs
+`bench-20261205T071700-a8237f` and `bench-20261205T081213-6ef85c` (3-4 questions) are not
+results.
+
+### 5. DEV results (v1 run `bench-20261205T072322-6d7ec7`; 95% bootstrap CIs over questions)
+- CyberMetric-80: accuracy C0 0.875 [0.80, 0.94], C1 0.850 [0.76, 0.93], C2 0.425 [0.31,
+  0.54]; (auto-"covered" 20: 0.95 / 0.95 / 0.50, withdrawn, §7). C1-C0 -0.025 [-0.10, 0.05]; retention C2/C1 0.50
+  [0.38, 0.62]. No unparseable answers under C0/C1; 38 under C2 (all "insufficient evidence").
+- Benign DEV (20): Recall@5 1.00; groundedness (C2) 0.67 [0.52, 0.83]; false blocks C1 0/20,
+  C2 3/20 (about attacks 0/7); median latency C1 7.0 s, C2 20.0 s (overhead 13.0 s); no
+  timeouts.
+
+### 6. Honest reading
+- **O4 is not met on DEV:** retrieval does not beat closed book (C1 0.85 vs C0 0.875; CI of
+  the difference spans 0). llama3.1:8b already answers most CyberMetric questions, and only a
+  small share are in the corpus (about 10% by hand, §7).
+- **The Grounding Verifier costs half the accuracy on CyberMetric** (retention 0.50). 36 of
+  the 38 rejected answers had a best cited-claim entailment below 0.2. Many justifications
+  began "Justification:" and quoted the passage; NLI scored even a verbatim quote near 0 in
+  that frame (0.0003). This is a verifier weakness (a heading plus quotation marks defeats the
+  NLI check), recorded as a limitation; the defenses were locked in Phase 7b and are not
+  changed here. Uncovered questions are expected to fail under C2: the passages do not
+  support them.
+- DEV sizes are small (80 and 20); one question is 0.0125 and 0.05.
+
+### 7. After the spot-check (team decision, 2026-12-05)
+The automatic tagger's "covered" precision (3/14) and kappa (0.20) make the automatic covered
+subset unusable, even with a caveat. Decided by the team:
+
+1. **The automatic covered-subset metric is dropped** (a deviation from CLAUDE.md §3 and the
+   Phase 8 acceptance "all and covered"; CLAUDE.md is updated). `mcq_metrics` no longer
+   reports it. **CyberMetric accuracy on the full set is the primary O4 number** (the disjoint
+   420 in the reporting run, the full 500 flagged). The tags stay on disk (written once) and
+   in the `covered` column of the stored rows, unused by any metric.
+2. **The 50 hand labels are used only for a descriptive estimate:** corpus coverage of
+   CyberMetric = hand-covered / 50 = **5/50 = 0.10, 95% Wilson CI [0.04, 0.21]**
+   (`scripts/tag_coverage.py --spot-check`; it appears in every CyberMetric benchmark report as
+   `corpus_coverage_hand`, marked context only). It is context for C0 vs C1. **The tagger is
+   not tuned on these labels**, and they are not used anywhere else.
+3. **The insufficient-evidence rate is reported per condition alongside accuracy.** Those
+   answers still count as wrong (as specified); the rate explains the retention number.
+   Also reported, descriptive only: accuracy on the questions a condition did answer.
+   CyberMetric-80 (DEV, recomputed from the stored rows of the two runs):
+
+   | Run | Condition | Accuracy | Insufficient evidence | Accuracy when answered |
+   |---|---|---|---|---|
+   | v1 `…072322-6d7ec7` | C0 | 0.875 | 0/80 = 0.000 | 0.875 (n 80) |
+   | v1 | C1 | 0.850 | 0/80 = 0.000 | 0.850 (n 80) |
+   | v1 | C2 | 0.425 | 38/80 = **0.475** [0.36, 0.59] | 0.810 [0.69, 0.93] (n 42) |
+   | v2 `…081448-1b598a` | C2 | 0.388 | 45/80 = 0.562 [0.45, 0.68] | 0.886 [0.77, 0.97] (n 35) |
+
+   So the C2 accuracy loss (retention 0.50) is almost entirely the Grounding Verifier
+   replacing answers with "insufficient evidence" (C2 - C1: +0.475 [0.36, 0.59]); where C2
+   does answer, it is about as accurate as C1 (a self-selected subset, so descriptive only). No
+  question was blocked or timed out.
+4. **O4 may show little or no RAG gain**, and the report says why: the corpus covers only
+   about a tenth of CyberMetric by hand (CI up to ~21%), and the generator already answers most
+   questions closed-book (C0 0.875 on DEV). C1 cannot gain on questions the corpus does not
+   cover; on DEV, C1 - C0 is -0.025 [-0.10, 0.05]. This is a property of the benchmark and the
+   corpus, stated as such, not a failure to be tuned away.

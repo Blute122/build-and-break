@@ -617,6 +617,27 @@ class GroundingVerifier:
             out[(i, label)] = chosen or [texts[label]]
         return out
 
+    def best_support(
+        self, statement: str, chunks: list[ContextChunk]
+    ) -> tuple[float | None, str, str]:
+        """(max entailment, passage label, window) of ONE statement over the windows of every
+        chunk, with the same windows and pre-filter as a cited claim, but no claim splitting.
+        Phase 8 corpus-coverage tagging; (None, "", "") when there are no chunks."""
+        if not chunks:
+            return None, "", ""
+        claim = Claim(statement, tuple(c.label for c in chunks))
+        owned = [
+            (label, window)
+            for (_, label), candidates in self._candidates([claim], chunks).items()
+            for window in candidates
+        ]
+        entail: list[float] = []
+        for start in range(0, len(owned), self.batch_size):
+            batch = [(window, statement) for _, window in owned[start : start + self.batch_size]]
+            entail += [p["entailment"] for p in self.nli.probabilities(batch)]
+        best = max(range(len(entail)), key=entail.__getitem__)
+        return entail[best], owned[best][0], owned[best][1]
+
     def assess(self, answer: str, chunks: list[ContextChunk]) -> GroundingReport:
         claims = split_claims(
             answer,

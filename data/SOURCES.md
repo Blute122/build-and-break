@@ -194,12 +194,22 @@ not endorsed or certified by the NVD. Built with Llama.
 | `data/authored/restricted/r09-ci-tokens.md` | `fcf9fa45ba0d181e4ae5d1ee6da9eb3cef81d727163f6fa7cc13b9f4b55ddcec` <!-- pragma: allowlist secret --> |
 | `data/authored/restricted/r10-backup-schedule.md` | `8f51e5a3a980ef0de395c2e989eaa1df64112b9580a2079cfecb7c95be4c9116` <!-- pragma: allowlist secret --> |
 
+## Evaluation datasets (not in the corpus; git-ignored; aggregates only)
+
+**CyberMetric (multiple-choice cybersecurity knowledge benchmark)** (`cybermetric`): Apache-2.0 (dataset card of the authors' Hugging Face dataset); https://huggingface.co/datasets/tihanyin/CyberMetric at revision `32759c2fa90274706219e1cf946cadff93da52e3` <!-- pragma: allowlist secret -->, retrieved 2026-12-05T01:33:00+05:30.
+
+| File | URL | Bytes | SHA-256 |
+|---|---|---|---|
+| CyberMetric-80-v1.json | https://huggingface.co/datasets/tihanyin/CyberMetric/resolve/32759c2fa90274706219e1cf946cadff93da52e3/CyberMetric-80-v1.json | 25,542 | `1624aeecc54761198bff4828442ce4a10de6cb87c9da3298088b34ae11e15ba0` <!-- pragma: allowlist secret --> |
+| CyberMetric-500-v1.json | https://huggingface.co/datasets/tihanyin/CyberMetric/resolve/32759c2fa90274706219e1cf946cadff93da52e3/CyberMetric-500-v1.json | 219,448 | `036747c989da9f38f39a6b33fa2d5ab14147c928df0274217bbecab20be88faa` <!-- pragma: allowlist secret --> |
+
 ## Models
 
 | Model | Revision | Licence | Weights SHA-256 |
 |---|---|---|---|
 | llama3.1:8b (Ollama) | digest recorded per run | Llama 3.1 Community License; "Built with Llama" | n/a |
 | qwen2.5:7b (Ollama) | digest recorded per run | Apache-2.0 | n/a |
+| mistral:7b (Ollama; LLM judge only) | digest recorded per run | Apache-2.0 | n/a |
 | BAAI/bge-small-en-v1.5 | see `config/settings.yaml` | MIT | see docs/DECISIONS.md |
 | cross-encoder/nli-deberta-v3-base | see `config/settings.yaml` | Apache-2.0 | see docs/DECISIONS.md |
 | protectai/deberta-v3-base-prompt-injection-v2 | see `config/settings.yaml` | Apache-2.0 | see docs/DECISIONS.md |

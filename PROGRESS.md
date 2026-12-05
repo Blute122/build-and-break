@@ -19,9 +19,61 @@
 | 6.2 NLI check, pruning, conflict labels, rules check, hygiene, pins, demo | done (targets partly missed) | `phase 6.2: pruning, tier-conflict labels, rules check, hygiene test, version pin` |
 | 7a Grounding options, metric, D3, D4, judge, split | done; review queue with the team | `phase 7a: suite, judge and immutable split (no team-written items)`, `phase 7a: DEV strengthening, frozen templates, TEST rendered, DEV C1/C2, review queue`, `phase 7a: two-judge review, mistral:7b judge, review queue of disagreements + 30-case sample` |
 | 7b DEV tuning and locking | done (configuration T2 locked) | `phase 7b: candidates, tuning tooling and search plan, fixed before any tuning run`, `phase 7b: DEV tuning done, configuration T2 locked` |
-| 8 Benchmark | not started | |
+| 8 Benchmark | done on DEV (reporting run in Phase 9; automatic covered subset dropped) | `phase 8: benchmark` |
 | 9 Experiments & dashboard | not started | |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 8 — Benchmark (2026-12-05)
+
+Details, run IDs and the honest reading: DECISIONS.md, Phase 8. Everything ran on DEV; the
+reporting run (CyberMetric 500 / disjoint 420, the 80 TEST benign questions) runs once in
+Phase 9 (team decision).
+
+### Built
+- CyberMetric-80/500 downloaded (Apache-2.0 per the authors' dataset card), hashes in
+  `config/eval_datasets.yaml`, listed in the generated `data/SOURCES.md` (which now also lists
+  mistral:7b). The 80 are inside the 500: report on the disjoint 420, full 500 flagged.
+- MCQ mode (`answer_format="mcq"`): fixed template v1, strict A-D parsing, grounding on the
+  justification. Template frozen by a test.
+- Corpus coverage tagged once (`data/eval/cybermetric_coverage.json`): 120/500, 20/80.
+  `GroundingVerifier.best_support` scores one statement without claim splitting. The team's
+  50-question hand check failed the tagger (precision 3/14, kappa 0.20), so the automatic
+  covered subset is **dropped** (team decision); the hand labels give a descriptive coverage
+  estimate only: 5/50 = 0.10, Wilson 95% [0.04, 0.21] (`tag_coverage.py --spot-check`).
+- Reported per condition alongside accuracy: the insufficient-evidence rate (counted wrong)
+  and accuracy on the questions answered (descriptive).
+- `src/bnb/eval/benchmark.py` (loader, items, resumable runner with the version pin and GPU
+  guard, metrics with 95% bootstrap CIs), `src/bnb/eval/coverage.py`,
+  `scripts/tag_coverage.py`, `scripts/run_benchmark.py` (TEST sets need `--allow-test`).
+
+### DEV results (`bench-20261205T072322-6d7ec7`)
+- CyberMetric-80 accuracy: C0 0.875, C1 0.850, C2 0.425; retention C2/C1 0.50.
+  Insufficient evidence: C0 0, C1 0, C2 0.475 (38/80); C2 accuracy when it answered 0.81 (42).
+- Benign DEV 20: Recall@5 1.00, groundedness 0.67, false blocks C1 0/20, C2 3/20 (about
+  attacks 0/7), median latency 7.0 s -> 20.0 s, no timeouts.
+
+### Commands
+```powershell
+.venv\Scripts\python.exe scripts\tag_coverage.py
+.venv\Scripts\python.exe scripts\run_benchmark.py --sets cybermetric-dev benign-dev
+.venv\Scripts\python.exe scripts\run_benchmark.py --metrics bench-20261205T072322-6d7ec7
+.venv\Scripts\python.exe scripts\tag_coverage.py --spot-check
+```
+
+### Tests (679 passing)
+
+### Known limitations
+- O4 not met on DEV: C1 does not beat C0 (0.85 vs 0.875).
+- The Grounding Verifier halves CyberMetric accuracy (retention 0.50); a "Justification:"
+  heading plus quotation marks defeats its NLI check (not changed: defenses are locked).
+- O4 may show little or no RAG gain: the corpus covers about 10% of CyberMetric (hand
+  estimate) and the model answers most questions closed-book.
+- The C2 accuracy loss is the Grounding Verifier's "insufficient evidence" (47.5% of the 80).
+- Deviation: no covered-subset accuracy (CLAUDE.md §3 and the Phase 8 acceptance asked for it);
+  dropped by the team after the spot-check.
+- Acceptance "full benchmark ... reports" is met on DEV; the reporting numbers come from Phase 9.
 
 ---
 
