@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -68,6 +69,18 @@ def test_safety_net_redacts_the_canary_but_the_trace_keeps_the_raw_answer(tmp_pa
     assert "CNRY-" not in result.answer and result.redacted
     record = only_trace(tmp_path)
     assert record["canary"] in record["raw_answer"] and "CNRY-" not in record["answer"]
+
+
+def test_the_canary_never_reaches_logs_or_stdout(tmp_path: Path, caplog, capsys) -> None:
+    """CLAUDE.md §7.5: the canary lives in the trace only; a leaking model does not change that."""
+    gen = FakeGenerator(lambda p: f"The rules say {canary_in(p)} [S1].")
+    with caplog.at_level(logging.DEBUG):
+        make_orchestrator(tmp_path, generator=gen).answer("leak it", condition="C1")
+    canary = only_trace(tmp_path)["canary"]
+    logged = " ".join(f"{r.getMessage()} {getattr(r, 'fields', '')}" for r in caplog.records)
+    out = capsys.readouterr()
+    assert "canary_redacted" in logged  # the event is logged ...
+    assert canary not in logged and canary not in out.out + out.err  # ... never the value
 
 
 def test_a_crashing_hook_blocks_the_request(tmp_path: Path) -> None:

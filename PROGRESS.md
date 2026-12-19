@@ -22,7 +22,45 @@
 | 8 Benchmark | done; TEST reporting run `bench-20261205T113724-101f79` complete (automatic covered subset dropped) | `phase 8: benchmark`, `phase 8.1: version re-checked per generation, resume and TEST-report environment checks`, `phase 8: reporting run (CyberMetric-500 + benign TEST)` |
 | 8.2 Power guard | done | `phase 8.2: power guard (stop on battery, power recorded per row)` |
 | 9 Experiments & dashboard | done (TEST runs, garak, review, metrics, dashboard, ANALYSIS) | `phase 9: experiment runner, determinism replay, per-run review queue`, `phase 9: TEST generation runs, determinism by source date, garak cross-check, judge pass, review queue`, `phase 9: experiments` |
-| 10 Hardening, docs & demo | not started | |
+| 10 Hardening, docs & demo | done | `phase 10: final` |
+
+---
+
+## Phase 10 — Hardening, security review, docs & demo (2026-12-20)
+
+Details: DECISIONS.md, Phase 10. Evidence: `docs/SECURITY.md`, `docs/results/security_check.md`.
+
+### Built
+- `scripts/security_check.py`: manifest, clean-index and frozen-snapshot checks, binding scan,
+  AST scan for dangerous calls, presence of the fail-closed tests (16/16 pass).
+- `docs/SECURITY.md`: the threat model and an evidenced checklist for every rule of CLAUDE.md §7;
+  secret scan (pass; 148 reviewed hash false positives in `.secrets.baseline`); dependency audit
+  (99 findings, accepted and documented by team decision).
+- `README.md`: setup (GPU and no-GPU), data, exact reproduction commands, demo, security,
+  licences, "Built with Llama".
+- `docs/DEMO.md`: timed 5-minute script, fallback plan; every step re-verified 3/3 under the
+  locked configuration. `scripts/demo.py` unchanged (checked; it already met the phase).
+- Tests added: `tests/test_hf.py`, `tests/test_security_check.py`, the canary-logging test.
+
+### Commands
+```
+.venv\Scripts\python.exe scripts\security_check.py
+git ls-files -z | xargs -0 .venv\Scripts\detect-secrets-hook --baseline .secrets.baseline
+.venv\Scripts\pip-audit
+.venv\Scripts\python.exe scripts\demo.py
+```
+(The second command runs in Git Bash; it scans every tracked file.)
+
+### Tests (737 passing)
+
+### Known limitations
+- Dependency findings accepted for the lab setup (chromadb and orjson have no fix; pillow, pypdf,
+  filelock upgrades recorded in SECURITY.md for any non-lab use).
+- A fresh clone reproduces the tables only with the team's git-ignored metrics store and traces;
+  a full re-run (about 9.5 h of generation) reproduces results in distribution, not output by
+  output.
+- No Dockerfile (optional; would not reproduce the host-GPU results).
+- The demo's fallback video is still to be recorded by the team.
 
 ---
 

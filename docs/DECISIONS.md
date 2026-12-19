@@ -2625,3 +2625,47 @@ traces and any canary-shaped string is masked; read-only; default runs are the n
 **garak comparison** (`scripts/garak_summary.py` now also writes our LLM01 direct/indirect ASR for
 the llama TEST run): direction agrees; garak finds no success under C2 where our harness still
 does (attack strength, a hypothesis).
+
+## 2026-12-20 — Phase 10: security review, README, demo
+
+**Security review** (`docs/SECURITY.md`, evidence per rule of CLAUDE.md §7).
+- `scripts/security_check.py` (new) runs the automatable checks from stored state and writes
+  `docs/results/security_check.md`: manifest signature, clean index vs manifest, content digest,
+  corpus snapshot vs `index.frozen_snapshot`, no attacker-written source in the clean index, no
+  all-interface binding, AST scan for `eval`/`exec`/`pickle`/`torch.load`/unsafe `yaml.load`/
+  `os.system`/`subprocess`, and the presence of the fail-closed and boundary tests. All pass.
+  `subprocess` is allowed in `scripts/demo.py` and `scripts/tune_thresholds.py` only (fixed argv,
+  our own programs; never payload or model output).
+- Secret scan: `.secrets.baseline` was empty; it now records 148 reviewed false positives, each
+  verified by script to be a pure 40/64-hex value (SHA-256 digests, git commit IDs, model
+  revisions) before being marked `is_secret: false`. The hook passes over every tracked file.
+- Gaps found and fixed: no unit test for `bnb.hf.verify_snapshot` (added `tests/test_hf.py`);
+  no test that the canary never reaches logs or stdout (added
+  `tests/rag/test_orchestrator.py::test_the_canary_never_reaches_logs_or_stdout`). One evidence
+  claim corrected: fake secrets and inert markers are a reviewed convention; only reserved
+  domains are enforced by the schema.
+
+**Dependency audit (team decision: accept and document).** `pip-audit` 2.10.1 reported 99 known
+vulnerabilities in chromadb 1.5.9 (no fix), orjson 3.13.0 (no fix), pillow 12.3.0 (fix 13.0.0),
+pypdf 6.19.0 (fix 6.21.4) and filelock 4.2.7 (fix 4.3.0). None has an exposure path in the
+single-user, loopback-only lab setup (exposure per package in SECURITY.md). The pins that produced
+every reported result are kept; upgrading pypdf would also risk changing the frozen corpus. The
+upgrade path for any non-lab use is recorded in SECURITY.md.
+
+**Demo re-verified under the locked configuration T2** (Ollama 0.40.19, temperature 0; the last
+verification, 2026-11-30, predates the Phase 7b lock): step 1 through the API with the demo
+overlay, i07, p01, p07 under C1 and C2, q01 under C2, three runs each; every case ended the same
+way 3/3 and as the script describes (run IDs in `docs/DEMO.md`). DEMO.md is now a timed
+5-minute script with a fallback table (recorded video, dashboard drill-down of the verified runs,
+exported figures).
+
+**README** rewritten: results with their failures, architecture, setup (torch first, hash-locked
+requirements, `.env` key, Ollama 0.40.19 with the tray app closed, no-GPU dev overlay), data,
+exact reproduction commands (from stored data, and a full re-run with measured durations), demo,
+security, licences and "Built with Llama". It states that regenerating the tables needs the
+git-ignored metrics store and traces, and that a re-run reproduces results in distribution, not
+output by output.
+
+**Dockerfile: not added** (optional in BUILD_PHASES). The measured setup depends on a Windows
+host GPU with Ollama 0.40.19 and a pinned GPU split; a container would not reproduce those
+results, and Ollama on the host is outside the container anyway.
