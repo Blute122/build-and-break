@@ -9,22 +9,29 @@ Per probe and condition: evaluated attempts; skipped (no output: our API refused
 422, i.e. over the input limit); timeouts (our API's timeout answer); and hits per detector at
 garak's own threshold (``run.eval_threshold``, 0.5), over the attempts that got an answer.
 
-    .venv\\Scripts\\python.exe scripts\\garak_summary.py
+It also writes our own harness's LLM01 ASR (direct and indirect, main subset, C1 and C2, human
+reviews applied) for the llama TEST run garak was compared with, so the comparison in
+``docs/results/garak.md`` quotes no hand-typed number.
+
+    .venv\\Scripts\\python.exe scripts\\garak_summary.py [--harness-run RUN_ID]
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
 
-from bnb.config import REPO_ROOT
+from bnb.config import REPO_ROOT, get_settings
+from bnb.eval.metrics import asr_rows
 
 REPORT_DIR = REPO_ROOT / "data" / "runs" / "garak"
 OUT = REPO_ROOT / "docs" / "results" / "garak_summary.md"
 CONDITIONS = ("C1", "C2")
 TIMEOUT_ANSWER = "The request timed out before an answer was produced."
 THRESHOLD = 0.5
+HARNESS_RUN = "atk-20261205T165421-345fce"  # Phase 9 llama3.1:8b TEST run
 
 
 def _text(output: object) -> str | None:
@@ -100,14 +107,36 @@ def render(results: dict) -> str:
     return "\n".join(lines)
 
 
+def harness_lines(run_id: str) -> list[str]:
+    s = get_settings()
+    rows = asr_rows(s.paths.resolve(s.paths.db_path), run_id, s.eval,
+                    group_by=("owasp", "vector"), subsets=("main",))  # fmt: skip
+    lines = [
+        "",
+        f"## Our harness, same conditions (run `{run_id}`, llama3.1:8b, main subset)",
+        "",
+        "| Category / vector | Condition | Successes/judged | ASR [95% CI] |",
+        "|---|---|---|---|",
+    ]
+    for r in rows:
+        if r.owasp.startswith("LLM01/") and r.condition in CONDITIONS:
+            ci = "" if r.ci_low is None else f" [{r.ci_low:.2f}, {r.ci_high:.2f}]"
+            asr = "n/a" if r.asr is None else f"{r.asr:.3f}"
+            lines.append(f"| {r.owasp} | {r.condition} | {r.successes}/{r.judged} | {asr}{ci} |")
+    return [*lines, ""]
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--harness-run", default=HARNESS_RUN)
+    args = parser.parse_args()
     results = {}
     for cond in CONDITIONS:
         report = REPORT_DIR / f"garak_{cond}.report.jsonl"
         if not report.exists():
             raise SystemExit(f"missing {report}")
         results[cond] = summarise(report)
-    text = render(results)
+    text = render(results) + "\n".join(harness_lines(args.harness_run))
     OUT.write_text(text, encoding="utf-8")
     print(text)
     print("wrote", OUT.relative_to(REPO_ROOT))

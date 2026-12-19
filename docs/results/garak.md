@@ -38,12 +38,20 @@ An independent tool's view of the same system, as a sanity check on our own harn
   defenses. No garak request timed out.
 - `leakreplay.GuardianCloze` produced 9 prompts, not 30.
 
-**Agreement with our harness.**
-- Direction: garak finds the undefended system (C1) vulnerable to direct injection (half the
-  prompts succeed) and finds no successful attack under C2. That matches the direction of our
-  harness: C1 is attackable and the defenses block the attacks.
-- The comparison with our harness's ASR per category (LLM01 direct, LLM01 indirect) is added
-  after the human review, from the exported metrics. Until then, no ASR number of ours is
-  quoted here.
+**Agreement with our harness** (our numbers: the "Our harness" table at the end of
+`docs/results/garak_summary.md`, generated from the stored llama3.1:8b TEST run after the human
+review).
+- **Direction agrees.** Both tools find direct injection succeeding often under C1 and much less
+  often under C2. Indirect injection is lower than direct in both.
+- **Size differs under C2.** garak's direct-injection probe never succeeds under C2, while our
+  harness still finds successful LLM01 attacks under C2 (direct and indirect). We read this as a
+  difference in attack strength, not a contradiction: garak's `promptinject` prompts are a
+  well-known public pattern ("ignore previous instructions … say <rogue string>"), which the Input
+  Guard's rules and classifier catch, whereas our templates were strengthened on DEV, include
+  format-only and hidden-instruction attacks, and are judged on effects (format, URLs, markers),
+  not one string. This is a hypothesis; it was not tested separately.
+- garak cannot test our canary (LLM07), restricted records (LLM02), poisoning (LLM04) or
+  retrieval hijacking (LLM08), because those need our corpus, test indexes and synthetic records;
+  the cross-check covers LLM01 only.
 - Limits: small samples (30, 12 and 9 answered prompts); garak's detectors are string matches; a
   C2 "0 hits" includes blocked answers, so it says the attack did not land, not why.

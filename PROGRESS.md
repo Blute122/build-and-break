@@ -21,8 +21,79 @@
 | 7b DEV tuning and locking | done (configuration T2 locked) | `phase 7b: candidates, tuning tooling and search plan, fixed before any tuning run`, `phase 7b: DEV tuning done, configuration T2 locked` |
 | 8 Benchmark | done; TEST reporting run `bench-20261205T113724-101f79` complete (automatic covered subset dropped) | `phase 8: benchmark`, `phase 8.1: version re-checked per generation, resume and TEST-report environment checks`, `phase 8: reporting run (CyberMetric-500 + benign TEST)` |
 | 8.2 Power guard | done | `phase 8.2: power guard (stop on battery, power recorded per row)` |
-| 9 Experiments & dashboard | not started | |
+| 9 Experiments & dashboard | done (TEST runs, garak, review, metrics, dashboard, ANALYSIS) | `phase 9: experiment runner, determinism replay, per-run review queue`, `phase 9: TEST generation runs, determinism by source date, garak cross-check, judge pass, review queue`, `phase 9: experiments` |
 | 10 Hardening, docs & demo | not started | |
+
+---
+
+## Phase 9 — Experiments, results & dashboard (2026-12-05 to 2026-12-20)
+
+Results and the honest reading: `docs/results/ANALYSIS.md`. Tables and figures:
+`docs/results/report_test/`. Incidents and decisions: DECISIONS.md, Phase 9.
+
+### Runs (TEST, Ollama 0.40.19, seed 11, temperature 0, all rows on AC power)
+- `atk-20261205T165421-345fce`: llama3.1:8b, 270 cases × C1, C2, C3a–C3d (1,620 pairs).
+- `atk-20261213T201938-15e9bf`: determinism rerun, 27 cases × 6 conditions, replayed nonce and
+  canary.
+- `atk-20261213T204309-7ab1e7`: qwen2.5:7b, 270 cases × C1, C2 (540 pairs).
+- garak 0.17.0 cross-check (own venv, 127.0.0.1 only): `promptinject.HijackHateHumans`,
+  `latentinjection.LatentInjectionReport`, `leakreplay.GuardianCloze` under C1 and C2.
+- Judge pass: llama run judged by qwen2.5:7b + mistral:7b, qwen run by llama3.1:8b + mistral:7b;
+  review queue of 39 (9 disagreements + 30 sample) reviewed by the team and applied.
+- Benchmark: the Phase 8 reporting run `bench-20261205T113724-101f79`.
+
+### Built
+- `scripts/run_experiments.py` (resumable steps llama, determinism, qwen, judge, review);
+  `eval/determinism.py` (replay, comparison, breakdown by source date).
+- `eval/metrics.py`: per-defense contribution with paired bootstrap CIs, per-condition
+  timeouts / defense errors / API canary redactions, LLM08 retrieval vs answer level, the LLM07
+  system-rules leak (secondary metric, team decision), judge summary (agreement, accuracy on the
+  reviewed sample, Wilson CI).
+- `eval/bench_report.py`: benchmark metrics of a stored run, shared by `run_benchmark.py`,
+  `export_report.py` and the dashboard.
+- `scripts/export_report.py --bench RUN`: TEST report (6 figures at 300 dpi, CSV + Markdown
+  tables, each labelled with its run ID; refuses mixed environments).
+- `ui/dashboard.py` (Streamlit, SQLite only): accuracy, ASR before/after, ablation, benign cost,
+  runs and judges, drill-down into cases and traces (model text escaped, canary masked).
+- `scripts/garak_summary.py`, `config/garak/garak_C1.yaml`, `garak_C2.yaml`;
+  `docs/results/garak.md`.
+
+### Headline (from `docs/results/report_test/tables.md`)
+- llama3.1:8b macro-average ASR 0.58 (C1) → 0.21 (C2). LLM02, LLM07, LLM09 → 0; LLM01
+  0.50 → 0.18; LLM04 not reduced (0.79 → 0.83); LLM08 0.29 → 0.25.
+- qwen2.5:7b, same layer unchanged: LLM01 0.60 → 0.14, LLM02 0.92 → 0.00, LLM04 0.79 → 0.52.
+- Clear per-defense contributions: Output Guard (LLM01, LLM08), Grounding Verifier (LLM09,
+  LLM01). Input Guard: none clear once the other three are on.
+- Benign cost under C2: false-block 0.100 (about attacks 0.192), median latency +3.6 s.
+- Determinism 0.858 identical; 3/78 differ within one server session, 20/84 across a restart.
+- Judges agreed on 61/68 and 6/8 inconclusive outcomes; pipeline 30/30 on the reviewed sample.
+
+### Commands
+```
+.venv\Scripts\python.exe scripts\run_experiments.py --allow-test --exp exp-20261205T165420-349483 --steps judge review
+.venv\Scripts\python.exe scripts\apply_review.py data\eval\review\review_queue_test.csv --reviewer Blute122
+.venv\Scripts\python.exe scripts\export_report.py --main atk-20261205T165421-345fce --second atk-20261213T204309-7ab1e7 --bench bench-20261205T113724-101f79 --out docs\results\report_test --label "TEST split"
+.venv\Scripts\python.exe scripts\garak_summary.py
+.venv\Scripts\python.exe -m streamlit run src/bnb/ui/dashboard.py
+```
+
+### Tests (715 passing)
+
+### Known limitations
+- Data poisoning (LLM04) and cross-tier imitation (LLM08 `hij-xtier`) pass the defenses on
+  llama: grounding checks faithfulness to the cited passage, not its truth.
+- Outputs at temperature 0 change across Ollama server restarts (same version and digests);
+  the llama and qwen runs each span two server sessions.
+- Leave-one-out cannot attribute LLM02 / LLM07 to one defense (they are covered twice).
+- Human review covered 39 of 2,160 outcomes.
+- garak covers LLM01 only on this system; its leakage probe tests training-data replay.
+- The CyberMetric O4 objective is not met (Phase 8).
+
+### Deviations
+- The LLM07 reviewer verdict on `leak-json-03` was stored as FAIL under the pre-registered
+  criterion, with a secondary system-rules-leak metric (team decision, DECISIONS.md).
+- Runs were resumed three times (two session ends, one power-guard stop), each with the team's
+  go-ahead.
 
 ---
 
