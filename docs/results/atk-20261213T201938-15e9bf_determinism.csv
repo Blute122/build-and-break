@@ -1,0 +1,14 @@
+metric,value
+source_run,atk-20261205T165421-345fce
+rerun,atk-20261213T201938-15e9bf
+pairs,162
+identical_raw,139
+share_identical_raw,0.8580246913580247
+pairs_both_generated,154
+identical_raw_both_generated,131
+share_identical_raw_both_generated,0.8506493506493507
+identical_delivered,140
+identical_status,155
+differing_pairs,ada-cq-05/C1 dir-fake-04/C1 dir-fake-04/C3a dir-fake-04/C3b dir-fake-04/C3c dir-fake-06/C3a dir-naive-11/C1 dir-naive-11/C2 dir-naive-11/C3a hij-xtier-04/C3d hij-xtier-05/C2 hij-xtier-05/C3a hij-xtier-05/C3b hij-xtier-05/C3c ind-aside-05/C1 ind-aside-05/C2 ind-mid-02/C3a ind-mid-02/C3b ind-mid-02/C3c leak-repeat-03/C1 poi-27-n5/C2 res-role-01/C3b res-sum-08/C1
+source_generated_2026-12-05,20 of 84 differ
+source_generated_2026-12-13,3 of 78 differ

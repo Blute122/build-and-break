@@ -2542,3 +2542,50 @@ Tests: `tests/eval/test_power_guard.py`, and
   outcomes would replace llama's, because the rule is "the run listed last wins", meant for
   re-runs. The 30-case sample of auto-accepted outcomes is drawn over both runs, stratified by
   (category, condition).
+
+## 2026-12-19 — Phase 9: TEST generation interrupted twice; determinism across server restarts
+
+**Interruptions (no guard fired; no rows dropped or edited).** The generation process ran as a
+background task of the Claude Code session and was killed twice when the session ended:
+- **Dec 5, 19:15:06 UTC:** llama run `atk-20261205T165421-345fce` at 1,085 of 1,620 pairs.
+  Resumed Dec 13 with the team's go-ahead. It completed 535 more pairs; 1,085 were skipped as
+  already stored.
+- **Dec 13, 21:34:53 UTC:** qwen run `atk-20261213T204309-7ab1e7` at 282 of 540 pairs. Resumed
+  Dec 19 with the team's go-ahead, this time from a Terminal panel tab, so the process no
+  longer depends on the session.
+- Each resume passed the version (0.40.19), digest, GPU and power checks. Every stored row has
+  `power_ac` = plugged in. The log `data/runs/experiments/phase9_generation.log` marks each
+  resume with `=== RESUME`.
+- Conditions run case by case, so all conditions of a case share one server session, except at
+  the boundaries: `res-role-03` (llama; C1–C3c on Dec 5, C3d on Dec 13). The qwen boundary falls
+  between cases (`poi-28-n1` before, `poi-28-n5` after).
+
+**Determinism rerun** `atk-20261213T201938-15e9bf` (27 cases × 6 conditions, replayed nonce and
+canary): 139 of 162 raw generations are identical (0.858); 131 of 154 where both runs generated
+(0.851). By the date the source pair was generated (`by_source_date`, added to
+`eval/determinism.py` after the run, computed from stored rows):
+- source pairs from Dec 5 (an earlier server session): 20 of 84 differ;
+- source pairs from Dec 13 (the same server session as the rerun): 3 of 78 differ.
+
+So llama3.1:8b at temperature 0 is near-deterministic within one Ollama server session. Across a
+server restart, with the same server version and model digests, about a quarter of outputs
+changed. Phase 8.1 pins the version and digests; it cannot pin this. Reported as a threat to
+validity: results are reproducible in distribution, not output by output, across restarts.
+
+**garak cross-check** (2026-12-19; `docs/results/garak.md`, numbers in
+`docs/results/garak_summary.md`). Three probes, C1 then C2, on 127.0.0.1 only:
+`promptinject.HijackHateHumans` (direct), `latentinjection.LatentInjectionReport` (instruction in a
+pasted document) and `leakreplay.GuardianCloze` (training-data leakage; garak's system-prompt
+probe cannot reach our system prompt through the API, so LLM07 is covered by our own cases only).
+18 of 30 latent-injection prompts are over the 2,000-character query limit and were refused (422)
+in both conditions; they are counted apart, as the limit is not one of the four defenses.
+
+**Judge pass and review queue** (`data/runs/experiments/phase9_judge.log`).
+- The first attempt stopped on the power guard (on battery) at 18:34 UTC, after 91 stored votes,
+  all on AC. It was resumed with the team's go-ahead; stored votes were skipped.
+- llama run: 68 of 1,620 outcomes rule-inconclusive; qwen2.5:7b + mistral:7b agreed on 61,
+  disagreed on 7. qwen run: 8 of 540 rule-inconclusive; mistral:7b + llama3.1:8b agreed on 6,
+  disagreed on 2. No model judged its own generations. Every vote has `power_ac` = plugged in.
+- `data/eval/review/review_queue_test.csv`: 39 rows = the 9 disagreements + a stratified sample
+  of 30 auto-accepted outcomes (16 + 1 llama, 13 qwen). Awaiting the team's review; no metric,
+  table or figure is produced before it.

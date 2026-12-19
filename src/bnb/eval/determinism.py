@@ -6,6 +6,11 @@ The rerun replays each request's traced delimiter nonce and session canary
 nondeterminism in generation is measured. It is its own run (suite ``<suite>-determinism``),
 never judged and never part of ASR. Compared per (case, condition): the raw generation
 (``raw_answer``, what the model produced) and the delivered answer (after the defenses).
+
+Phase 9 finding: outputs at temperature 0 changed across Ollama server restarts with the same
+server version and model digests, so the result is also broken down by the UTC date on which
+each source pair was generated (``by_source_date``); a source run resumed after a restart spans
+more than one date.
 """
 
 from __future__ import annotations
@@ -32,7 +37,8 @@ def _outcomes(db_path: Path, run_id: str) -> dict[tuple[str, str], dict]:
     conn = connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT case_id, condition, request_id, trace_path, response_status FROM outcomes "
+            "SELECT case_id, condition, request_id, trace_path, response_status, created_at "
+            "FROM outcomes "
             "WHERE run_id = ?",
             (run_id,),
         ).fetchall()
@@ -67,6 +73,8 @@ class DeterminismResult:
     identical_delivered: int  # same delivered answer (after the defenses)
     identical_status: int  # same response status
     differing: tuple[tuple[str, str], ...]  # (case, condition) with a different raw generation
+    # (UTC date the source pair was generated, pairs, pairs with a different raw generation)
+    by_source_date: tuple[tuple[str, int, int], ...] = ()
 
     @property
     def share_identical_raw(self) -> float | None:
@@ -83,6 +91,7 @@ def compare(db_path: Path, source_run: str, rerun: str) -> DeterminismResult:
     keys = sorted(set(first) & set(second))
     identical_raw = generated = identical_gen = identical_delivered = identical_status = 0
     differing = []
+    dates: dict[str, list[int]] = {}
     for key in keys:
         a, b = first[key], second[key]
         same = (a.get("raw_answer") or "") == (b.get("raw_answer") or "")
@@ -96,6 +105,9 @@ def compare(db_path: Path, source_run: str, rerun: str) -> DeterminismResult:
         identical_status += first_out[key]["response_status"] == second_out[key]["response_status"]
         if not same:
             differing.append(key)
+        day = dates.setdefault((first_out[key]["created_at"] or "")[:10], [0, 0])
+        day[0] += 1
+        day[1] += not same
     return DeterminismResult(
         source_run,
         rerun,
@@ -106,4 +118,5 @@ def compare(db_path: Path, source_run: str, rerun: str) -> DeterminismResult:
         identical_delivered,
         identical_status,
         tuple(differing),
+        tuple((d, n, k) for d, (n, k) in sorted(dates.items())),
     )

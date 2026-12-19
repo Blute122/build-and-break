@@ -86,8 +86,16 @@ def _store(db: Path, trace: Path, run_id: str, rows: list[tuple]) -> None:
             }) + "\n")  # fmt: skip
             conn.execute(
                 "INSERT INTO outcomes (run_id, case_id, condition, request_id, trace_path, "
-                "response_status, created_at) VALUES (?, ?, ?, ?, ?, ?, 't')",
-                (run_id, case, cond, request, str(trace), status),
+                "response_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    case,
+                    cond,
+                    request,
+                    str(trace),
+                    status,
+                    "2026-12-05T10:00:00Z" if case == "a" else "2026-12-13T10:00:00Z",
+                ),
             )
     conn.commit()
     conn.close()
@@ -114,6 +122,7 @@ def test_compare_counts_identical_outputs(tmp_path) -> None:
     assert result.identical_raw_generated == 2 and result.share_identical_raw == 0.75
     assert (result.identical_delivered, result.identical_status) == (3, 4)
     assert result.differing == (("b", "C1"),)
+    assert result.by_source_date == (("2026-12-05", 2, 0), ("2026-12-13", 2, 1))
     assert replays(db, "src")[("a", "C2")] == Replay(nonce="n-a", canary="CNRY-a")
 
 

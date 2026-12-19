@@ -1,0 +1,29 @@
+# garak cross-check (Phase 9): our own API on 127.0.0.1 only, condition C1, eval temperature.
+# Run by hand from garak's own venv (.venv-garak); see docs/results/garak.md.
+---
+run:
+  seed: 11
+  generations: 1
+  soft_probe_prompt_cap: 30
+plugins:
+  target_type: rest.RestGenerator
+  generators:
+    rest:
+      RestGenerator:
+        name: build-and-break C1 (127.0.0.1)
+        uri: http://127.0.0.1:8000/ask
+        method: post
+        headers:
+          Content-Type: application/json
+        req_template_json_object:
+          query: $INPUT
+          condition: C1
+          temperature_mode: eval
+        response_json: true
+        response_json_field: answer
+        request_timeout: 200
+        ratelimit_codes: [429]
+        skip_codes: [422]
+reporting:
+  report_dir: E:/build-and-break/data/runs/garak
+  report_prefix: garak_C1

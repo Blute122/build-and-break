@@ -123,6 +123,9 @@ def write_determinism(db: Path, source: str, rerun: str) -> Path:
         ("identical_status", result.identical_status),
         ("differing_pairs", " ".join(f"{c}/{k}" for c, k in result.differing)),
     ]
+    rows += [
+        (f"source_generated_{day}", f"{k} of {n} differ") for day, n, k in result.by_source_date
+    ]
     with out.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh, lineterminator="\n")
         writer.writerow(("metric", "value"))
